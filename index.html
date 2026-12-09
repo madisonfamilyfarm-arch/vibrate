@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Vibrator</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #111; color: #eee; margin: 0; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 28px; -webkit-user-select: none; user-select: none; }
+  h1 { font-size: 1.3rem; margin: 0; }
+  .ctrl { width: 100%; max-width: 380px; }
+  label.row { display: flex; justify-content: space-between; margin-bottom: 8px; }
+  input[type=range] { width: 100%; height: 36px; }
+  #btn { width: 200px; height: 200px; border-radius: 50%; border: 6px solid #444; background: #222; color: #eee; font-size: 1.4rem; font-weight: bold; touch-action: none; -webkit-touch-callout: none; }
+  #btn.on { background: #e53935; border-color: #ff8a80; }
+  #msg { color: #9ad; text-align: center; max-width: 380px; font-size: .9rem; }
+  #hap { position: absolute; left: -9999px; top: 0; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<h1>Vibrator</h1>
+
+<div class="ctrl">
+  <label class="row"><span>Strength</span><span id="sv">50%</span></label>
+  <input id="strength" type="range" min="5" max="100" value="50">
+</div>
+
+<div class="ctrl">
+  <label class="row"><span>Speed (taps/sec)</span><span id="fv">10 Hz</span></label>
+  <input id="freq" type="range" min="1" max="30" value="10">
+</div>
+
+<button id="btn">HOLD</button>
+<div id="msg"></div>
+
+<!-- iOS Safari 17.4+ plays a haptic tick when a switch checkbox is toggled -->
+<div id="hap"><input type="checkbox" id="hsw" switch><label for="hsw" id="hlab"></label></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const btn = $('btn'), strength = $('strength'), freq = $('freq');
+const hlab = $('hlab');
+let timer = null, acc = 0;
+
+const canAndroid = !!navigator.vibrate;
+$('msg').textContent = canAndroid
+  ? 'Using the phone vibration motor.'
+  : 'iPhone mode: uses Safari haptic taps (iOS 17.4+, open in Safari).';
+
+function update() { $('sv').textContent = strength.value + '%'; $('fv').textContent = freq.value + ' Hz'; }
+strength.oninput = freq.oninput = update;
+
+function tick() {
+  // Strength = share of ticks that fire (taps are a fixed size on iPhone)
+  acc += strength.value / 100;
+  if (acc < 1) return;
+  acc -= 1;
+  if (canAndroid) navigator.vibrate(Math.min(30, 1000 / freq.value * 0.8));
+  else hlab.click();
+}
+
+function start(e) {
+  e.preventDefault();
+  if (timer) return;
+  btn.classList.add('on'); btn.textContent = 'ON';
+  acc = 1; tick();
+  timer = setInterval(tick, 1000 / freq.value);
+}
+function stop(e) {
+  if (e) e.preventDefault();
+  clearInterval(timer); timer = null;
+  canAndroid && navigator.vibrate(0);
+  btn.classList.remove('on'); btn.textContent = 'HOLD';
+}
+// Restart the interval live if speed changes while held
+freq.addEventListener('input', () => { if (timer) { clearInterval(timer); timer = setInterval(tick, 1000 / freq.value); } });
+
+btn.addEventListener('pointerdown', start);
+['pointerup','pointercancel','pointerleave'].forEach(t => btn.addEventListener(t, stop));
+btn.addEventListener('contextmenu', e => e.preventDefault());
+</script>
+</body>
+</html>
