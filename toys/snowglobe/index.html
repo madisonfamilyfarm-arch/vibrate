@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Snow Globe</title>
+<meta name="theme-color" content="#0b1a3a">
+<link rel="icon" type="image/svg+xml" href="../../icon.svg">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="stylesheet" href="../glass.css">
+<style> body { background: radial-gradient(100% 70% at 50% 40%, #1d3a6e, #0b1a3a 70%); } </style>
+</head>
+<body>
+<canvas id="c" class="full"></canvas>
+<a class="back" href="../">Toys</a>
+<div class="title">Snow Globe</div>
+<div id="perm" class="msg glass hidden"><div>Shake your phone to make it snow. You can also drag a finger through the globe.</div><button class="gbtn" id="enable">Enable motion</button></div>
+<div class="bar glass"><button class="gbtn" id="shake">Shake</button></div>
+<script src="../tilt.js"></script>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, DPR, G, floorY;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); const r = Math.min(W * .44, (H - 250) / 2); G = { x: W / 2, y: Math.max(r + 80, H / 2 - 50), r }; }
+resize(); addEventListener('resize', resize);
+const R = (a, b) => a + Math.random() * (b - a);
+const ground = x => G.y + G.r * .52 - Math.cos((x - G.x) / G.r * 2.1) * G.r * .1;
+const flakes = Array.from({ length: 260 }, () => { const a = R(0, 6.28), d = Math.sqrt(Math.random()) * .8; return { x: G.x + Math.cos(a) * d * G.r, y: G.y + Math.sin(a) * d * G.r * .8 - G.r * .1, vx: 0, vy: 0, s: R(1.2, 3.4), ph: R(0, 6) }; });
+let gx = 0, t = 0, last = performance.now(), pp = null;
+function shake(m) { for (const f of flakes) { f.vx += R(-1, 1) * 160 * m; f.vy -= R(30, 200) * m; } }
+document.getElementById('shake').onclick = () => shake(1.4);
+setupTilt({ onOrient: e => { gx = Math.max(-1, Math.min(1, e.gamma / 50)); }, onMotion: e => { const a = e.acceleration; if (a && a.x != null) { const m = Math.hypot(a.x, a.y || 0, a.z || 0); if (m > 8) shake(Math.min(1.6, m / 14)); } } });
+cv.addEventListener('pointerdown', e => pp = { x: e.clientX, y: e.clientY });
+cv.addEventListener('pointermove', e => { if (!pp) return; const x = e.clientX, y = e.clientY, vx = x - pp.x, vy = y - pp.y; for (const f of flakes) { const d = Math.hypot(f.x - x, f.y - y); if (d < 90) { f.vx += vx * 6 * (1 - d / 90); f.vy += vy * 6 * (1 - d / 90) - 20; } } pp = { x, y }; });
+['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => pp = null));
+function step(dt) {
+  t += dt;
+  for (const f of flakes) {
+    const gy = ground(f.x);
+    if (f.y >= gy - 1 && Math.abs(f.vx) < 5 && f.vy >= 0) { f.y = gy - 1 + Math.sin(f.ph) * .4; f.vx = 0; f.vy = 0; continue; }
+    f.vy += 55 * dt; f.vx += (Math.sin(t * 1.3 + f.ph) * 14 + gx * 60) * dt;
+    f.vx *= 1 - 1.6 * dt; f.vy *= 1 - 1.3 * dt; if (f.vy > 38) f.vy = 38;
+    f.x += f.vx * dt; f.y += f.vy * dt;
+    if (f.y > gy - 1) { f.y = gy - 1; f.vy = 0; f.vx *= .5; }
+    const dx = f.x - G.x, dy = f.y - G.y, d = Math.hypot(dx, dy), lim = G.r * .93;
+    if (d > lim) { f.x = G.x + dx / d * lim; f.y = G.y + dy / d * lim; f.vx *= -.3; f.vy *= -.3; }
+  }
+}
+function pine(x, y, h, c) { for (let i = 0; i < 3; i++) { const w = h * (.42 - i * .08), yy = y - h * (i * .3); ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x, yy - h * .5); ctx.lineTo(x - w, yy - h * .05); ctx.lineTo(x + w, yy - h * .05); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(x, yy - h * .5); ctx.lineTo(x - w * .5, yy - h * .27); ctx.lineTo(x + w * .5, yy - h * .27); ctx.fill(); } ctx.fillStyle = '#4a2f1a'; ctx.fillRect(x - 3, y, 6, h * .12); }
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  // pedestal
+  const px = G.x, py = G.y + G.r * .88, pw = G.r * 1.45;
+  const pg = ctx.createLinearGradient(px - pw / 2, 0, px + pw / 2, 0); pg.addColorStop(0, '#3a2210'); pg.addColorStop(.35, '#8a5a30'); pg.addColorStop(.7, '#5a3a1c'); pg.addColorStop(1, '#2a180a');
+  ctx.fillStyle = pg; ctx.beginPath(); ctx.moveTo(px - pw * .42, py - 16); ctx.lineTo(px + pw * .42, py - 16); ctx.lineTo(px + pw * .5, py + 84); ctx.quadraticCurveTo(px, py + 100, px - pw * .5, py + 84); ctx.fill();
+  ctx.fillStyle = '#d9b45a'; ctx.fillRect(px - pw * .45, py + 26, pw * .9, 6);
+  // globe interior
+  ctx.save(); ctx.beginPath(); ctx.arc(G.x, G.y, G.r, 0, 6.283); ctx.clip();
+  const sg = ctx.createLinearGradient(0, G.y - G.r, 0, G.y + G.r); sg.addColorStop(0, '#0e2a6a'); sg.addColorStop(1, '#3b6fb0'); ctx.fillStyle = sg; ctx.fillRect(G.x - G.r, G.y - G.r, G.r * 2, G.r * 2);
+  const mg = ctx.createRadialGradient(G.x + G.r * .4, G.y - G.r * .45, 2, G.x + G.r * .4, G.y - G.r * .45, G.r * .3); mg.addColorStop(0, 'rgba(255,255,235,1)'); mg.addColorStop(.25, 'rgba(255,255,220,.6)'); mg.addColorStop(1, 'rgba(255,255,220,0)'); ctx.fillStyle = mg; ctx.fillRect(G.x - G.r, G.y - G.r, G.r * 2, G.r * 2);
+  ctx.fillStyle = '#eaf2ff'; ctx.beginPath(); ctx.moveTo(G.x - G.r, G.y + G.r); for (let x = G.x - G.r; x <= G.x + G.r; x += 6) ctx.lineTo(x, ground(x)); ctx.lineTo(G.x + G.r, G.y + G.r); ctx.fill();
+  pine(G.x - G.r * .5, ground(G.x - G.r * .5), G.r * .45, '#134a34'); pine(G.x - G.r * .3, ground(G.x - G.r * .3) + 6, G.r * .32, '#17604a'); pine(G.x + G.r * .52, ground(G.x + G.r * .52), G.r * .4, '#134a34');
+  // cabin
+  const cx = G.x + G.r * .1, cy = ground(G.x + G.r * .1), cw = G.r * .4, ch = G.r * .24;
+  ctx.fillStyle = '#6a3a1e'; ctx.fillRect(cx - cw / 2, cy - ch, cw, ch);
+  ctx.fillStyle = '#f2f6ff'; ctx.beginPath(); ctx.moveTo(cx - cw * .62, cy - ch); ctx.lineTo(cx, cy - ch - ch * .7); ctx.lineTo(cx + cw * .62, cy - ch); ctx.fill();
+  ctx.fillStyle = '#5a2f18'; ctx.fillRect(cx + cw * .18, cy - ch - ch * .65, cw * .1, ch * .4);
+  const wg = ctx.createRadialGradient(cx - cw * .12, cy - ch * .55, 1, cx - cw * .12, cy - ch * .55, cw * .6); wg.addColorStop(0, 'rgba(255,230,140,.6)'); wg.addColorStop(1, 'rgba(255,200,80,0)'); ctx.fillStyle = wg; ctx.fillRect(cx - cw, cy - ch * 1.4, cw * 1.6, ch * 1.6);
+  ctx.fillStyle = '#ffd36b'; ctx.fillRect(cx - cw * .3, cy - ch * .75, cw * .24, ch * .4); ctx.fillStyle = '#3a1c0c'; ctx.fillRect(cx + cw * .08, cy - ch * .6, cw * .2, ch * .6);
+  // snow
+  ctx.fillStyle = '#fff'; for (const f of flakes) { ctx.globalAlpha = .9; ctx.beginPath(); ctx.arc(f.x, f.y, f.s * .6, 0, 6.283); ctx.fill(); } ctx.globalAlpha = 1;
+  ctx.restore();
+  // glass
+  const gg = ctx.createRadialGradient(G.x - G.r * .35, G.y - G.r * .45, G.r * .1, G.x, G.y, G.r); gg.addColorStop(0, 'rgba(255,255,255,.28)'); gg.addColorStop(.5, 'rgba(255,255,255,.02)'); gg.addColorStop(.92, 'rgba(160,210,255,.14)'); gg.addColorStop(1, 'rgba(200,230,255,.45)');
+  ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(G.x, G.y, G.r, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(G.x, G.y, G.r, 0, 6.283); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(G.x, G.y, G.r * .86, 3.6, 4.4); ctx.stroke();
+}
+(function frame(now) { const dt = Math.min(.04, (now - last) / 1000); last = now; step(dt); draw(); requestAnimationFrame(frame); })(performance.now());
+</script>
+</body>
+</html>

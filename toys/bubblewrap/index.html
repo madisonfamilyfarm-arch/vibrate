@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Bubble Wrap</title>
+<meta name="theme-color" content="#2a6fa8">
+<link rel="icon" type="image/svg+xml" href="../../icon.svg">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="stylesheet" href="../glass.css">
+<style>
+  body { background: linear-gradient(160deg, #3b8fd0, #7a6bff 60%, #d46bff); }
+  #overlay { position: fixed; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; z-index: 5; }
+  .count { position: fixed; top: max(18px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 20; font-weight: 700; text-shadow: 0 2px 10px rgba(0,0,0,.4); }
+  .title { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c" class="full"></canvas>
+<a class="back" href="../">Toys</a>
+<div class="count" id="count">0 popped</div>
+<div class="bar glass"><button class="gbtn" id="fresh">New sheet</button><button class="gbtn sel" id="snd">Sound: On</button></div>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, DPR, cols, rows, D, ox, oy, cells = [], popped = 0, sound = true, ac = null;
+function build() {
+  cols = W < 500 ? 5 : Math.floor(W / 80); D = (W - 32) / cols; rows = Math.floor((H - 150) / D);
+  ox = (W - cols * D) / 2; oy = 70 + ((H - 150) - rows * D) / 2; cells = []; popped = 0;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cells.push({ x: ox + (c + .5) * D, y: oy + (r + .5) * D, on: true, k: 0, w: Math.random() * 6 });
+  document.getElementById('count').textContent = '0 popped';
+}
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); build(); }
+resize(); addEventListener('resize', resize);
+function audio() { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); }
+function pop() {
+  if (!ac || !sound) return; const now = ac.currentTime;
+  const n = ac.createBufferSource(), b = ac.createBuffer(1, ac.sampleRate * .08, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+  n.buffer = b; const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1200 + Math.random() * 1800; f.Q.value = .9; const g = ac.createGain(); g.gain.value = .9; n.connect(f); f.connect(g); g.connect(ac.destination); n.start(now);
+  const o = ac.createOscillator(), og = ac.createGain(); o.frequency.setValueAtTime(220 + Math.random() * 80, now); o.frequency.exponentialRampToValueAtTime(70, now + .06); og.gain.setValueAtTime(.35, now); og.gain.exponentialRampToValueAtTime(.001, now + .07); o.connect(og); og.connect(ac.destination); o.start(now); o.stop(now + .08);
+}
+function hit(x, y) {
+  for (const c of cells) if (c.on && Math.hypot(c.x - x, c.y - y) < D * .42) { c.on = false; c.k = 1; popped++; document.getElementById('count').textContent = popped + ' popped'; pop(); if (navigator.vibrate) navigator.vibrate(12); }
+}
+// On iPhone a real finger tap on an invisible native switch gives a tick
+let down = false;
+if (typeof navigator.vibrate !== 'function') { const sw = document.createElement('input'); sw.type = 'checkbox'; sw.setAttribute('switch', ''); sw.id = 'overlay'; document.body.appendChild(sw); }
+addEventListener('pointerdown', e => { const tg = e.target; if (tg && tg.closest && (tg.closest('.bar') || tg.closest('.back'))) return; audio(); down = true; hit(e.clientX, e.clientY); });
+addEventListener('pointermove', e => { if (down) hit(e.clientX, e.clientY); });
+['pointerup', 'pointercancel'].forEach(n => addEventListener(n, () => down = false));
+document.getElementById('fresh').onclick = build;
+document.getElementById('snd').onclick = e => { sound = !sound; e.target.textContent = 'Sound: ' + (sound ? 'On' : 'Off'); e.target.classList.toggle('sel', sound); };
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(ox - 8, oy - 8, cols * D + 16, rows * D + 16, 22) : ctx.rect(ox - 8, oy - 8, cols * D + 16, rows * D + 16); ctx.fill();
+  const r = D * .42;
+  for (const c of cells) {
+    if (c.on) {
+      ctx.fillStyle = 'rgba(30,50,120,.22)'; ctx.beginPath(); ctx.arc(c.x + 3, c.y + 4, r, 0, 6.283); ctx.fill();
+      const g = ctx.createRadialGradient(c.x - r * .35, c.y - r * .4, r * .05, c.x, c.y, r); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(.25, 'rgba(255,255,255,.35)'); g.addColorStop(.8, 'rgba(180,215,255,.18)'); g.addColorStop(1, 'rgba(255,255,255,.5)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.lineWidth = 1.5; ctx.stroke();
+    } else {
+      ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(c.x, c.y, r * .95, 0, 6.283); ctx.stroke();
+      ctx.strokeStyle = 'rgba(40,60,130,.25)'; ctx.lineWidth = 1.2; for (let i = 0; i < 3; i++) { const a = c.w + i * 2.1; ctx.beginPath(); ctx.moveTo(c.x + Math.cos(a) * r * .1, c.y + Math.sin(a) * r * .1); ctx.lineTo(c.x + Math.cos(a) * r * .8, c.y + Math.sin(a) * r * .8); ctx.stroke(); }
+      if (c.k > 0) { ctx.strokeStyle = 'rgba(255,255,255,' + c.k * .8 + ')'; ctx.lineWidth = 3 * c.k; ctx.beginPath(); ctx.arc(c.x, c.y, r * (1 + (1 - c.k) * .5), 0, 6.283); ctx.stroke(); c.k -= .08; }
+    }
+  }
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>

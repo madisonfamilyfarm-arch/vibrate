@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Wind Chimes</title>
+<meta name="theme-color" content="#2a1a4e">
+<link rel="icon" type="image/svg+xml" href="../../icon.svg">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="stylesheet" href="../glass.css">
+<style> body { background: linear-gradient(180deg, #2a1a4e, #b5527a 70%, #ffb36b); } </style>
+</head>
+<body>
+<canvas id="c" class="full"></canvas>
+<a class="back" href="../">Toys</a>
+<div class="title">Wind Chimes</div>
+<div id="perm" class="msg glass hidden"><div>Shake or tilt your phone and the chimes ring. You can also swipe across them.</div><button class="gbtn" id="enable">Enable motion</button></div>
+<div class="bar glass">
+  <button class="gbtn" id="breeze">Breeze: Off</button>
+  <button class="gbtn" id="gust">Gust</button>
+</div>
+<script src="../tilt.js"></script>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, DPR, beamY;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); beamY = 120; layout(); }
+const NOTES = [392, 440, 523.25, 587.33, 659.25, 783.99];
+const chimes = NOTES.map((f, i) => ({ f, a: 0, w: 0, cool: 0, hue: 200 + i * 28 }));
+function layout() { const sp = Math.min(W / (NOTES.length + 1), 60); chimes.forEach((c, i) => { c.x = W / 2 + (i - (NOTES.length - 1) / 2) * sp; c.len = 150 + (NOTES.length - i) * 34 + (i % 2) * 14; c.th = Math.min(22, sp * .38); c.cord = 36 + (i % 2) * 20; }); }
+resize(); addEventListener('resize', resize);
+
+let ac = null;
+function audio() { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); }
+function ring(c, vol) {
+  if (!ac || c.cool > 0) return; c.cool = .12;
+  const now = ac.currentTime, out = ac.createGain(); out.gain.value = Math.min(.5, vol) * .7; out.connect(ac.destination);
+  [[1, 1, 3.2], [2.76, .38, 2.2], [5.4, .18, 1.4], [8.93, .08, .8]].forEach(([r, a, d]) => {
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = c.f * r;
+    g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(a, now + .005); g.gain.exponentialRampToValueAtTime(.0005, now + d);
+    o.connect(g); g.connect(out); o.start(now); o.stop(now + d + .1);
+  });
+  c.glow = 1;
+}
+let breeze = false, windT = 0, gx = 0, t = 0, last = performance.now();
+document.getElementById('breeze').onclick = e => { audio(); breeze = !breeze; e.target.textContent = 'Breeze: ' + (breeze ? 'On' : 'Off'); };
+document.getElementById('gust').onclick = () => { audio(); chimes.forEach(c => c.w += (Math.random() * 2 - .4) * 1.1); };
+setupTilt({
+  onOrient: e => { gx = Math.max(-1, Math.min(1, e.gamma / 40)); },
+  onMotion: e => { const a = e.acceleration; if (!a || a.x == null) return; const m = Math.hypot(a.x, a.y || 0, a.z || 0); if (m > 3) { audio(); chimes.forEach((c, i) => c.w += -a.x * 0.09 * (1 + i * .05)); } }
+});
+// swipe across the chimes
+let pp = null;
+cv.addEventListener('pointerdown', e => { audio(); pp = { x: e.clientX, y: e.clientY }; });
+cv.addEventListener('pointermove', e => {
+  if (!pp) return; const x = e.clientX, y = e.clientY, vx = x - pp.x;
+  for (const c of chimes) {
+    const tipX = c.x + Math.sin(c.a) * (c.cord + c.len / 2), cy = beamY + Math.cos(c.a) * (c.cord + c.len / 2);
+    if (Math.abs(x - tipX) < c.th + 8 && Math.abs(y - cy) < c.len / 2 + 10 && Math.abs(vx) > 1.5) { c.w += vx * 0.05; ring(c, Math.min(.5, Math.abs(vx) / 40)); }
+  }
+  pp = { x, y };
+});
+['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => pp = null));
+
+function step(dt) {
+  t += dt; windT += dt;
+  const wind = (breeze ? Math.sin(windT * .8) * .5 + Math.sin(windT * 2.1) * .3 + .1 : 0) + gx * .4;
+  chimes.forEach((c, i) => {
+    const L = (c.cord + c.len * .5) / 100;
+    const acc = -(9.8 / L) * Math.sin(c.a) * .5 - c.w * .35 + wind * (3 + (i % 3));
+    c.w += acc * dt; c.a += c.w * dt; c.cool = Math.max(0, c.cool - dt); c.glow = Math.max(0, (c.glow || 0) - dt * .8);
+  });
+  for (let i = 0; i < chimes.length - 1; i++) {
+    const a = chimes[i], b = chimes[i + 1], d = a.a - b.a, pd = a._d; a._d = d;
+    if (pd !== undefined && pd * d < 0) { const rel = Math.abs(a.w - b.w); if (rel > .5) { ring(a, rel * .18); ring(b, rel * .18); } }
+  }
+}
+function draw() {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2a1a4e'); g.addColorStop(.55, '#b5527a'); g.addColorStop(1, '#ffb36b'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const sg = ctx.createRadialGradient(W / 2, H * .85, 10, W / 2, H * .85, W); sg.addColorStop(0, 'rgba(255,220,150,.7)'); sg.addColorStop(1, 'rgba(255,220,150,0)'); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H);
+  // beam
+  const bw = Math.min(W - 30, chimes.length * 70 + 60); const bg = ctx.createLinearGradient(0, beamY - 16, 0, beamY + 6); bg.addColorStop(0, '#8a6a44'); bg.addColorStop(1, '#4a3320');
+  ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(W / 2 - bw / 2, beamY - 16, bw, 22, 10) : ctx.rect(W / 2 - bw / 2, beamY - 16, bw, 22); ctx.fill();
+  ctx.fillStyle = 'rgba(255,230,180,.35)'; ctx.fillRect(W / 2 - bw / 2 + 10, beamY - 13, bw - 20, 3);
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(W / 2, beamY - 16); ctx.lineTo(W / 2, 0); ctx.stroke();
+  for (const c of chimes) {
+    ctx.save(); ctx.translate(c.x, beamY); ctx.rotate(c.a);
+    ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, c.cord); ctx.stroke();
+    const x = -c.th / 2, y = c.cord, w = c.th, h = c.len;
+    const gl = c.glow || 0, tg = ctx.createLinearGradient(x, 0, x + w, 0);
+    tg.addColorStop(0, 'hsl(' + c.hue + ',60%,' + (35 + gl * 20) + '%)'); tg.addColorStop(.3, 'hsl(' + c.hue + ',90%,' + (82 + gl * 10) + '%)'); tg.addColorStop(.7, 'hsl(' + c.hue + ',60%,' + (50 + gl * 15) + '%)'); tg.addColorStop(1, 'hsl(' + c.hue + ',60%,25%)');
+    ctx.shadowColor = 'hsla(' + c.hue + ',100%,70%,' + gl + ')'; ctx.shadowBlur = 24 * gl;
+    ctx.fillStyle = tg; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, w / 2) : ctx.rect(x, y, w, h); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(x + w * .22, y + 8, 2, h - 16);
+    ctx.restore();
+  }
+}
+(function frame(now) { const dt = Math.min(.04, (now - last) / 1000); last = now; step(dt); draw(); requestAnimationFrame(frame); })(performance.now());
+</script>
+</body>
+</html>
