@@ -67,7 +67,9 @@
     box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 3px 10px rgba(0,0,0,.25); }
 
   .holdwrap { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 6px 0; }
-  #btnwrap { display: block; width: 190px; height: 190px; border-radius: 50%; }
+  #btnwrap { position: relative; display: block; width: 190px; height: 190px; border-radius: 50%; }
+  /* Real native switch laid invisibly over the button: iOS 26.5+ only buzzes when a finger taps it directly */
+  #overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; margin: 0; opacity: 0; z-index: 5; clip-path: circle(50%); }
   #btn {
     display: flex; align-items: center; justify-content: center;
     position: relative; width: 190px; height: 190px; border-radius: 50%; border: 1px solid rgba(255,255,255,.5);
@@ -118,8 +120,7 @@
 </div>
 
 <div class="holdwrap">
-  <label for="realsw" id="btnwrap"><div id="btn" role="button">HOLD</div></label>
-  <input type="checkbox" switch id="realsw" style="display:none">
+  <div id="btnwrap"><div id="btn" role="button">HOLD</div></div>
   <div id="status">Hold the button to vibrate. Change settings any time, even while holding.</div>
 </div>
 
@@ -131,7 +132,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const btn = $('btn'), strength = $('strength'), freq = $('freq'), logEl = $('log');
+const wrap = $('btnwrap'), btn = $('btn'), strength = $('strength'), freq = $('freq'), logEl = $('log');
 let timer = null, nextAt = 0, acc = 0, mode = null, ticks = 0, t0 = 0, pattern = 'steady';
 
 function log(msg, cls) {
@@ -201,7 +202,7 @@ function init(withTest) {
   } else {
     mode = 'ios';
     if (withTest) { iosTick(); log('Sent one haptic tick. Did you feel it?', 'ok'); }
-    $('status').textContent = 'iPhone mode: newer iOS blocks automatic haptics, so tap the button with your finger. Each real tap gives a tick.';
+    $('status').textContent = 'iPhone mode: newer iOS only buzzes for real finger taps, so tap the button repeatedly. For continuous buzzing, open this page in the free Brrrowser app.';
   }
   log('Mode: ' + mode, 'ok');
   if (mode === 'ios') log('Tip: scripted haptics are blocked on iOS 26.5+. Real finger taps on the button toggle a native switch.', 'warn');
@@ -225,34 +226,41 @@ function tick() {
   pulse(Math.min(30, 1000 / freq.value * 0.8));
 }
 
+// iPhone: put the real switch over the button (only when there is no Vibration API)
+if (typeof navigator.vibrate !== 'function') {
+  const sw = document.createElement('input');
+  sw.type = 'checkbox'; sw.setAttribute('switch', ''); sw.id = 'overlay';
+  sw.addEventListener('change', e => { ticks++; log('Switch toggled by ' + (e.isTrusted ? 'finger (trusted)' : 'script (untrusted)') + ', tap ' + ticks, 'ok'); });
+  wrap.appendChild(sw);
+}
 function loop(now) {
   if (!timer) return;
   if (now >= nextAt) { tick(); nextAt = Math.max(nextAt + 1000 / freq.value, now - 1000 / freq.value); }
   timer = requestAnimationFrame(loop);
 }
 function start(e) {
-  e.preventDefault();
   if (timer) return;
-  btn.classList.add('on'); btn.textContent = 'ON';
   init(false);
+  if (mode !== 'ios') e.preventDefault(); // on iPhone leave the touch alone so the switch gets a real tap
+  btn.classList.add('on'); btn.textContent = 'ON';
+  if (mode === 'ios') { timer = 1; ticks = 0; log('Pressed. Tap repeatedly; each finger tap gives a tick.'); return; }
   log('Hold started (' + pattern + ', ' + strength.value + '%, ' + freq.value + ' Hz)');
   ticks = 0; acc = 1; t0 = performance.now(); tick();
   nextAt = performance.now() + 1000 / freq.value;
   timer = requestAnimationFrame(loop);
 }
 function stop(e) {
-  if (e) e.preventDefault();
   if (!timer) return;
-  cancelAnimationFrame(timer);
+  if (mode !== 'ios') { if (e) e.preventDefault(); cancelAnimationFrame(timer); }
   timer = null;
   if (mode === 'vibrate') navigator.vibrate(0);
   btn.classList.remove('on'); btn.textContent = 'HOLD';
-  log('Hold ended, ' + ticks + ' taps sent');
+  if (mode !== 'ios') log('Hold ended, ' + ticks + ' taps sent');
 }
 
-btn.addEventListener('pointerdown', start);
-['pointerup', 'pointercancel', 'pointerleave'].forEach(t => btn.addEventListener(t, stop));
-btn.addEventListener('contextmenu', e => e.preventDefault());
+wrap.addEventListener('pointerdown', start);
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => wrap.addEventListener(t, stop));
+wrap.addEventListener('contextmenu', e => e.preventDefault());
 
 load(); update();
 log('Page loaded. Hold the button to start.');
