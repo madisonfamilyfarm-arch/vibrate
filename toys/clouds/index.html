@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Cloud Painter</title>
+<meta name="theme-color" content="#6fb4ee">
+<link rel="icon" type="image/svg+xml" href="../../icon.svg">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="stylesheet" href="../glass.css">
+<style>body{background:#6fb4ee}</style>
+</head>
+<body>
+<canvas id="c" class="full"></canvas>
+<a class="back" href="../">Toys</a>
+<div class="title">Cloud Painter</div>
+<div id="hint" class="msg glass">Drag to paint clouds. Change the sky below.</div>
+<div class="bar glass" id="bar"></div>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, onResize = () => {};
+const R = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); onResize(); }
+addEventListener('resize', resize);
+const ptrs = new Map(), handlers = {};
+const on = (n, f) => handlers[n] = f;
+const hintEl = document.getElementById('hint');
+cv.addEventListener('pointerdown', e => {
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  const p = { id: e.pointerId, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, sx: e.clientX, sy: e.clientY, t0: performance.now() };
+  ptrs.set(e.pointerId, p); if (hintEl) hintEl.classList.add('hidden'); audioInit(); handlers.down && handlers.down(p, e);
+});
+cv.addEventListener('pointermove', e => { const p = ptrs.get(e.pointerId); if (!p) return; p.px = p.x; p.py = p.y; p.x = e.clientX; p.y = e.clientY; handlers.move && handlers.move(p, e); });
+['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, e => { const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId); if (p) handlers.up && handlers.up(p, e); }));
+function run(fn) { let last = performance.now(), t = 0; (function f(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt; fn(dt, t); requestAnimationFrame(f); })(last); }
+let ac = null, outG = null;
+function audioInit() {
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return ac; }
+  try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) { return null; }
+  outG = ac.createGain(); outG.gain.value = .8; const c = ac.createDynamicsCompressor(); outG.connect(c); c.connect(ac.destination); return ac;
+}
+function tone(f, dur = .4, type = 'sine', vol = .2, when = 0, slide = 0) {
+  if (!ac) return; const t = ac.currentTime + when, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, f * slide), t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g); g.connect(outG); o.start(t); o.stop(t + dur + .05);
+}
+function noise(dur = .2, vol = .2, freq = 2000, type = 'bandpass', when = 0, q = 1) {
+  if (!ac) return; const t = ac.currentTime + when, n = Math.floor(ac.sampleRate * dur), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  const s = ac.createBufferSource(); s.buffer = b; const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = ac.createGain();
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(f); f.connect(g); g.connect(outG); s.start(t);
+}
+const PENT = [0, 2, 4, 7, 9];
+const midiF = m => 440 * Math.pow(2, (m - 69) / 12);
+const penta = (i, base = 57) => midiF(base + PENT[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5));
+function cycle(label, opts, cb, start = 0) {
+  const b = document.createElement('button'); b.className = 'gbtn'; let i = start;
+  const set = () => { b.textContent = label ? label + ': ' + opts[i] : opts[i]; };
+  b.onclick = () => { i = (i + 1) % opts.length; set(); cb(i, opts[i]); }; set(); document.getElementById('bar').appendChild(b); cb(i, opts[i]); return b;
+}
+function button(label, cb) { const b = document.createElement('button'); b.className = 'gbtn'; b.textContent = label; b.onclick = () => cb(b); document.getElementById('bar').appendChild(b); return b; }
+function toggle(label, start, cb) { const b = document.createElement('button'); b.className = 'gbtn' + (start ? ' sel' : ''); let v = start; const set = () => { b.textContent = label + ': ' + (v ? 'On' : 'Off'); b.classList.toggle('sel', v); }; b.onclick = () => { v = !v; set(); cb(v); }; set(); document.getElementById('bar').appendChild(b); cb(v); return b; }
+function fade(a) { ctx.fillStyle = 'rgba(0,0,0,' + a + ')'; ctx.fillRect(0, 0, W, H); }
+function sprite(size, stops) { const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'), gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2); stops.forEach(s => gr.addColorStop(s[0], s[1])); g.fillStyle = gr; g.fillRect(0, 0, size, size); return c; }
+let micLevel=0,micOn=false;
+async function micStart(){ if(micOn) return true; try{ const a=audioInit(); const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}); const src=a.createMediaStreamSource(st), an=a.createAnalyser(); an.fftSize=512; src.connect(an); const buf=new Float32Array(an.fftSize); micOn=true; setInterval(()=>{an.getFloatTimeDomainData(buf);let s=0;for(let i=0;i<buf.length;i++)s+=buf[i]*buf[i];micLevel=Math.sqrt(s/buf.length);},50); return true;}catch(e){return false;} }
+resize();
+
+</script>
+<script>
+
+const SP=sprite(96,[[0,'rgba(255,255,255,.9)'],[.5,'rgba(255,255,255,.45)'],[1,'rgba(255,255,255,0)']]);
+let C=[],sky=0;const SK=[['#3b86d8','#bfe3ff'],['#2a1a5e','#ff9a5a'],['#050a1c','#243a6e']];cycle('Sky',['Day','Sunset','Night'],i=>sky=i);
+function puff(x,y){for(let i=0;i<5;i++)C.push({x:x+R(-30,30),y:y+R(-16,16),r:R(40,80),vx:R(5,16),l:1});if(C.length>260)C.splice(0,C.length-260);}
+on('down',p=>puff(p.x,p.y));on('move',p=>{if(Math.hypot(p.x-p.sx,p.y-p.sy)>26){p.sx=p.x;p.sy=p.y;puff(p.x,p.y);}});
+for(let i=0;i<12;i++)puff(R(0,W),R(H*.1,H*.7));
+let cur=[[59,134,216],[191,227,255]];const hex=c=>{const n=parseInt(c.slice(1),16);return[n>>16,(n>>8)&255,n&255];};
+run((dt,t)=>{const tgt=SK[sky].map(hex);for(let i=0;i<2;i++)for(let k=0;k<3;k++)cur[i][k]+=(tgt[i][k]-cur[i][k])*dt*2;
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'rgb('+cur[0].map(Math.round)+')');g.addColorStop(1,'rgb('+cur[1].map(Math.round)+')');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  if(sky==2){ctx.fillStyle='#fff';for(let i=0;i<60;i++)ctx.fillRect((i*137)%W,(i*71)%(H*.6),1.4,1.4);}
+  for(const c of C){c.x+=c.vx*dt;if(c.x>W+100)c.x=-100;const r=c.r;ctx.globalAlpha=sky==2?.55:sky==1?.8:1;ctx.drawImage(SP,c.x-r,c.y-r*.7,r*2,r*1.4);}ctx.globalAlpha=1;
+});
+
+</script>
+<script>setTimeout(function(){var b=document.getElementById('bar');if(b&&!b.children.length)b.remove();},0);</script>
+</body>
+</html>
