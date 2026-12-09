@@ -105,12 +105,13 @@ document.getElementById('glide').onclick = e => { glide = !glide; e.target.textC
 
 // God Rest Ye Merry, Gentlemen (traditional, E minor): [midi, beats]
 const SONG = (() => {
-  const v = [[64,1],[64,1],[71,1],[71,1],[69,1],[67,1],[66,1],[64,1],[62,2],
-             [64,1],[66,1],[67,1],[69,1],[71,1],[64,2]];
-  const c = [[71,1],[72,.5],[74,.5],[76,1],[71,1],[69,1],[67,1],[64,1],[66,2],
-             [67,1],[69,1],[67,1],[69,1],[71,1],[72,2],
-             [71,1],[71,1],[69,1],[67,1],[66,1],[64,1],[67,1],[66,1],[64,4]];
-  return v.concat(c);
+  const L = (arr, hold) => arr.map((m, i) => [m, i === arr.length - 1 ? hold : 1]);
+  const v1 = L([64,64,71,71,69,67,66,64,62], 2), v2 = L([64,66,67,69,71,64], 2);
+  const c1 = L([71,72,74,76,71,69,67,64,66], 2), c2 = L([67,69,67,69,71,72], 2),
+        c3 = L([71,71,69,67,66,64,67,66,64], 3), c4 = L([69,67,69,71,72,74,76,71], 1.5), c5 = L([69,67,66,64], 4);
+  const verse = [].concat(v1, v2, v1, v2, v1, v2);
+  const chorus = [].concat(c1, c2, c3, c4, c5);
+  return [].concat(verse, chorus, verse, chorus);
 })();
 let songTimers = [], songVoice = null;
 function stopSong() {
