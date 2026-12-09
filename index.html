@@ -181,28 +181,24 @@ function pulse(ms) {
   return false;
 }
 
-// Pick the haptic method. Must run from a tap.
-async function init(withTest) {
+// Pick the haptic method. Runs synchronously inside the tap so iOS keeps the
+// user gesture (an await before the haptic call would lose it).
+function init(withTest) {
   if (mode && !withTest) return;
-  log('UA: ' + navigator.userAgent);
-  log('Secure context (https): ' + window.isSecureContext, window.isSecureContext ? 'ok' : 'err');
-  try {
-    if (navigator.permissions && navigator.permissions.query) {
-      const p = await navigator.permissions.query({ name: 'vibrate' });
-      log('Permission state: ' + p.state);
-    }
-  } catch (e) { log('Vibration has no permission prompt (normal)', 'warn'); }
-
+  const isChromeIOS = /CriOS/.test(navigator.userAgent);
   if (typeof navigator.vibrate === 'function') {
     mode = 'vibrate';
     if (withTest) { const r = navigator.vibrate([200, 100, 200]); log('Test vibrate result: ' + r, r ? 'ok' : 'err'); }
     $('status').textContent = 'Using the phone vibration motor.';
   } else {
     mode = 'ios';
-    if (withTest) hlab.click();
-    log('iPhone mode: Safari haptic ticks (iOS 17.4+, System Haptics on)', 'ok');
-    $('status').textContent = 'iPhone mode: Safari haptic taps. Needs iOS 17.4+ and System Haptics on.';
+    if (withTest) { hlab.click(); log('Sent one haptic tick. Did you feel it?', 'ok'); }
+    $('status').textContent = 'iPhone mode: haptic taps. Needs iOS 17.4+ and System Haptics on.';
   }
+  log('Mode: ' + mode, 'ok');
+  if (mode === 'ios' && isChromeIOS) log('Chrome on iPhone detected. If no haptics, try Safari.', 'warn');
+  log('Secure context (https): ' + window.isSecureContext, window.isSecureContext ? 'ok' : 'err');
+  log('UA: ' + navigator.userAgent);
 }
 $('test').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); $('logbox').open = true; init(true); });
 
@@ -220,13 +216,11 @@ function tick() {
   pulse(Math.min(30, 1000 / freq.value * 0.8));
 }
 
-async function start(e) {
+function start(e) {
   e.preventDefault();
   if (timer) return;
-  timer = -1; // reserve while init runs
   btn.classList.add('on'); btn.textContent = 'ON';
-  if (!mode) await init(false);
-  if (timer !== -1) return; // released during init
+  init(false);
   log('Hold started (' + pattern + ', ' + strength.value + '%, ' + freq.value + ' Hz)');
   ticks = 0; acc = 1; t0 = performance.now(); tick();
   timer = setInterval(tick, 1000 / freq.value);
