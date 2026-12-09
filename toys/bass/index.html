@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Low Frequency Tone</title>
+<meta name="theme-color" content="#0b0f3a">
+<link rel="icon" type="image/svg+xml" href="../../icon.svg">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="stylesheet" href="../glass.css">
+<style>
+  html, body { overflow-y: auto; touch-action: pan-y; }
+  body { background: linear-gradient(160deg, #0b0f3a, #231058 55%, #0b4a78); background-attachment: fixed; padding: max(66px, calc(env(safe-area-inset-top) + 52px)) 16px 40px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .blob { position: fixed; border-radius: 50%; filter: blur(70px); opacity: .6; z-index: -1; animation: drift 16s ease-in-out infinite alternate; }
+  .b1 { width: 300px; height: 300px; background: #5b5bff; top: -80px; left: -90px; }
+  .b2 { width: 300px; height: 300px; background: #ff4fd8; bottom: -100px; right: -100px; animation-delay: -6s; }
+  @keyframes drift { to { transform: translate(50px, -40px) scale(1.15); } }
+  .panel { width: 100%; max-width: 420px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+  .read { text-align: center; }
+  .read .hz { font-size: 3.4rem; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; text-shadow: 0 0 24px rgba(120,160,255,.8); line-height: 1; }
+  .read .hz small { font-size: 1.2rem; font-weight: 600; opacity: .8; margin-left: 4px; }
+  .read .sub { font-size: .85rem; opacity: .85; margin-top: 6px; min-height: 1.3em; }
+  canvas#scope { width: 100%; height: 130px; border-radius: 18px; background: rgba(0,0,20,.35); box-shadow: inset 0 1px 6px rgba(0,0,0,.5); display: block; }
+  .row { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+  .row span:last-child { opacity: .85; font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 30px; background: transparent; margin: 0; touch-action: pan-y; }
+  input[type=range]::-webkit-slider-runnable-track { height: 10px; border-radius: 6px; background: linear-gradient(90deg, rgba(255,255,255,.55) var(--p,50%), rgba(255,255,255,.16) var(--p,50%)); box-shadow: inset 0 1px 3px rgba(0,0,0,.35), 0 0 0 1px rgba(255,255,255,.2); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -10px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, rgba(255,255,255,.7) 45%, rgba(190,230,255,.55)); border: 1px solid rgba(255,255,255,.9); box-shadow: 0 4px 12px rgba(0,0,0,.35); }
+  input[type=range]::-moz-range-track { height: 10px; border-radius: 6px; background: rgba(255,255,255,.25); }
+  input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips .gbtn { padding: 8px 13px; font-size: .88rem; }
+  .fine { display: flex; gap: 8px; }
+  .fine .gbtn { flex: 1; text-align: center; padding: 10px 0; }
+  #play { width: 100%; padding: 18px; font-size: 1.25rem; font-weight: 800; letter-spacing: 1px; text-align: center; }
+  #play.on { background: linear-gradient(135deg, rgba(255,120,200,.7), rgba(255,90,90,.45)); box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 0 40px rgba(255,100,200,.6); }
+  .note { font-size: .78rem; opacity: .8; line-height: 1.4; text-align: center; }
+  .back { position: fixed; } .title { position: fixed; }
+</style>
+</head>
+<body>
+<div class="blob b1"></div><div class="blob b2"></div>
+<a class="back" href="../">Toys</a>
+<div class="title">Low Frequency</div>
+
+<div class="glass panel">
+  <div class="read"><div class="hz"><span id="hz">40.0</span><small>Hz</small></div><div class="sub" id="sub"></div></div>
+  <canvas id="scope"></canvas>
+  <button class="gbtn" id="play">START</button>
+</div>
+
+<div class="glass panel">
+  <div><div class="row"><span>Frequency</span><span id="fv">40.0 Hz</span></div><input id="freq" type="range" min="0" max="1000" value="400"></div>
+  <div class="fine"><button class="gbtn" data-d="-5">-5</button><button class="gbtn" data-d="-1">-1</button><button class="gbtn" data-d="-0.1">-0.1</button><button class="gbtn" data-d="0.1">+0.1</button><button class="gbtn" data-d="1">+1</button><button class="gbtn" data-d="5">+5</button></div>
+  <div class="chips" id="presets"><button class="gbtn" data-f="10">10</button><button class="gbtn" data-f="20">20</button><button class="gbtn" data-f="30">30</button><button class="gbtn" data-f="40">40</button><button class="gbtn" data-f="50">50</button><button class="gbtn" data-f="60">60</button><button class="gbtn" data-f="80">80</button><button class="gbtn" data-f="120">120</button></div>
+</div>
+
+<div class="glass panel">
+  <div><div class="row"><span>Loudness</span><span id="vv">15%</span></div><input id="vol" type="range" min="0" max="100" value="15"></div>
+  <div class="chips" id="waves"><button class="gbtn sel" data-w="sine">Sine</button><button class="gbtn" data-w="triangle">Triangle</button><button class="gbtn" data-w="square">Square</button><button class="gbtn" data-w="sawtooth">Saw</button></div>
+  <div class="chips"><button class="gbtn" id="boost">Boost harmonics: Off</button><button class="gbtn" id="sweep">Sweep: Off</button></div>
+  <div class="note">Small phone speakers can barely play anything under about 100 Hz. Use headphones or a speaker with real bass, or turn on Boost harmonics so you can hear the pitch. Start quiet: very low tones are hard to judge by ear and can get loud.</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const FMIN = 5, FMAX = 250;
+const posToF = p => FMIN * Math.pow(FMAX / FMIN, p / 1000);
+const fToPos = f => Math.log(f / FMIN) / Math.log(FMAX / FMIN) * 1000;
+let freq = 40, vol = .15, wave = 'sine', boost = false, sweep = false, playing = false, t = 0, last = performance.now();
+let ac, osc, harm = [], hg, master, analyser, buf;
+
+function ensure() {
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  master = ac.createGain(); master.gain.value = 0;
+  const comp = ac.createDynamicsCompressor(); analyser = ac.createAnalyser(); analyser.fftSize = 2048; buf = new Float32Array(analyser.fftSize);
+  master.connect(comp); comp.connect(analyser); analyser.connect(ac.destination);
+  osc = ac.createOscillator(); osc.type = wave; osc.frequency.value = freq; osc.connect(master); osc.start();
+  hg = ac.createGain(); hg.gain.value = 0; hg.connect(master);
+  [[2, .55], [3, .38], [4, .24]].forEach(([m, a]) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = freq * m; g.gain.value = a; o.connect(g); g.connect(hg); o.start(); harm.push({ o, m }); });
+}
+const level = () => Math.pow(vol, 2) * .9;
+function apply() {
+  if (!ac) return; const n = ac.currentTime;
+  osc.type = wave; osc.frequency.setTargetAtTime(freq, n, .03);
+  harm.forEach(h => h.o.frequency.setTargetAtTime(freq * h.m, n, .03));
+  hg.gain.setTargetAtTime(boost ? 1 : 0, n, .05);
+  master.gain.setTargetAtTime(playing ? level() : 0, n, .04);
+}
+function noteName(f) {
+  if (f < 20) return 'Infrasound: felt more than heard';
+  if (f < 27.5) return 'Below the lowest piano key';
+  const m = 69 + 12 * Math.log2(f / 440), r = Math.round(m), names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const cents = Math.round((m - r) * 100); return 'Near ' + names[((r % 12) + 12) % 12] + (Math.floor(r / 12) - 1) + (cents ? ' (' + (cents > 0 ? '+' : '') + cents + ' cents)' : '');
+}
+function show() {
+  $('hz').textContent = freq.toFixed(1); $('fv').textContent = freq.toFixed(1) + ' Hz';
+  $('sub').textContent = noteName(freq) + '  |  ' + (1000 / freq).toFixed(1) + ' ms per cycle  |  ' + (343 / freq).toFixed(1) + ' m wavelength';
+  const s = $('freq'); if (!sweep) s.value = fToPos(freq); s.style.setProperty('--p', (s.value / 10) + '%');
+  const v = $('vol'); v.style.setProperty('--p', v.value + '%'); $('vv').textContent = Math.round(vol * 100) + '%';
+}
+function setF(f, fromSlider) { freq = Math.max(FMIN, Math.min(FMAX, f)); show(); apply(); }
+$('freq').addEventListener('input', e => { if (sweep) toggleSweep(); setF(posToF(+e.target.value)); });
+document.querySelector('.fine').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (sweep) toggleSweep(); setF(Math.round((freq + +b.dataset.d) * 10) / 10); });
+$('presets').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (sweep) toggleSweep(); setF(+b.dataset.f); });
+$('vol').addEventListener('input', e => { vol = +e.target.value / 100; show(); apply(); });
+$('waves').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; wave = b.dataset.w; document.querySelectorAll('#waves button').forEach(x => x.classList.toggle('sel', x === b)); apply(); });
+$('boost').onclick = e => { boost = !boost; e.target.textContent = 'Boost harmonics: ' + (boost ? 'On' : 'Off'); e.target.classList.toggle('sel', boost); apply(); };
+function toggleSweep() { sweep = !sweep; $('sweep').textContent = 'Sweep: ' + (sweep ? 'On (20-120 Hz)' : 'Off'); $('sweep').classList.toggle('sel', sweep); t = 0; }
+$('sweep').onclick = toggleSweep;
+$('play').onclick = () => { ensure(); playing = !playing; $('play').textContent = playing ? 'STOP' : 'START'; $('play').classList.toggle('on', playing); apply(); };
+addEventListener('visibilitychange', () => { if (document.hidden && playing) $('play').click(); });
+
+const sc = $('scope'), sx = sc.getContext('2d');
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+  if (sweep) { const ph = (t % 14) / 7, k = ph < 1 ? ph : 2 - ph, f = 20 * Math.pow(6, k); freq = f; show(); apply(); }
+  const dpr = Math.min(devicePixelRatio || 1, 2), w = sc.clientWidth, h = sc.clientHeight;
+  if (sc.width !== w * dpr) { sc.width = w * dpr; sc.height = h * dpr; }
+  sx.setTransform(dpr, 0, 0, dpr, 0, 0); sx.clearRect(0, 0, w, h);
+  sx.strokeStyle = 'rgba(255,255,255,.1)'; sx.lineWidth = 1; sx.beginPath(); sx.moveTo(0, h / 2); sx.lineTo(w, h / 2); sx.stroke();
+  // synthetic cycle trace (shows ~3 cycles), amplitude follows loudness
+  const amp = (playing ? Math.max(.12, level() * 1.2) : .08) * h * .42, phase = t * Math.min(freq, 8) * 6.283;
+  sx.beginPath();
+  for (let x = 0; x <= w; x += 2) {
+    const a = x / w * 6.283 * 3 + phase; let y;
+    if (wave === 'sine') y = Math.sin(a); else if (wave === 'square') y = Math.sin(a) >= 0 ? 1 : -1; else if (wave === 'sawtooth') y = ((a / 6.283) % 1) * 2 - 1; else y = 2 / Math.PI * Math.asin(Math.sin(a));
+    if (boost) y = y * .7 + Math.sin(a * 2) * .2 + Math.sin(a * 3) * .1;
+    x ? sx.lineTo(x, h / 2 - y * amp) : sx.moveTo(x, h / 2 - y * amp);
+  }
+  const g = sx.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#7af3ff'); g.addColorStop(.5, '#b5a9ff'); g.addColorStop(1, '#ff7ad9');
+  sx.strokeStyle = g; sx.lineWidth = 3; sx.shadowColor = '#8ab4ff'; sx.shadowBlur = playing ? 16 : 4; sx.stroke(); sx.shadowBlur = 0;
+  requestAnimationFrame(frame);
+}
+show(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

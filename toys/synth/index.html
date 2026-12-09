@@ -15,8 +15,9 @@
 <div class="title">Touch Synth</div>
 <div id="hint" class="msg glass">Touch and slide anywhere to play.<br>Left to right is pitch, up and down is brightness. Use several fingers for chords.</div>
 <div class="bar glass">
-  <button class="gbtn" id="wave">Sound: Glass</button>
-  <button class="gbtn" id="scale">Scale: Pentatonic</button>
+  <button class="gbtn" id="wave">Sound: Retro</button>
+  <button class="gbtn" id="scale">Scale: Major</button>
+  <button class="gbtn" id="song">Play: Tidings</button>
   <button class="gbtn sel" id="glide">Glide: On</button>
 </div>
 <script>
@@ -27,7 +28,7 @@ resize(); addEventListener('resize', resize);
 
 const WAVES = [['Glass', 'triangle'], ['Soft', 'sine'], ['Bright', 'sawtooth'], ['Retro', 'square']];
 const SCALES = [['Pentatonic', [0, 2, 4, 7, 9]], ['Major', [0, 2, 4, 5, 7, 9, 11]], ['Minor', [0, 2, 3, 5, 7, 8, 10]], ['Dreamy', [0, 2, 7, 9, 14 - 12 + 0, 4]]];
-let wi = 0, si = 0, glide = true;
+let wi = 3, si = 1, glide = true;
 const COLS = 14;
 function noteFor(x) {
   const col = Math.min(COLS - 1, Math.floor(x / W * COLS));
@@ -58,23 +59,24 @@ function initAudio() {
 
 const voices = new Map();
 const sparks = [];
-function startVoice(id, x, y) {
+function startVoice(id, x, y, fixedFreq) {
   initAudio();
   const n = noteFor(x);
   const o1 = ac.createOscillator(), o2 = ac.createOscillator();
-  o1.type = o2.type = WAVES[wi][1]; o1.frequency.value = n.freq; o2.frequency.value = n.freq; o2.detune.value = 7;
+  o1.type = o2.type = WAVES[wi][1]; o1.frequency.value = fixedFreq || n.freq; o2.frequency.value = fixedFreq || n.freq; o2.detune.value = 7;
   const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 3;
   const g = ac.createGain(); g.gain.value = 0;
   const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 5.2; lg.gain.value = 0; lfo.connect(lg); lg.connect(o1.detune); lg.connect(o2.detune); lfo.start();
   o1.connect(f); o2.connect(f); f.connect(g); g.connect(dry);
   o1.start(); o2.start();
-  const v = { o1, o2, f, g, lfo, lg, x, y, col: n.col, trail: [] };
+  const v = { o1, o2, f, g, lfo, lg, x, y, col: n.col, trail: [], fixed: !!fixedFreq };
   voices.set(id, v);
   g.gain.setTargetAtTime(0.28, ac.currentTime, 0.015);
   updateVoice(v, x, y);
 }
 function updateVoice(v, x, y) {
   const n = noteFor(x), now = ac.currentTime;
+  if (v.fixed) { v.x = x; v.y = y; v.trail.push({ x, y, t: performance.now() }); return; }
   const tc = glide ? 0.05 : 0.004;
   v.o1.frequency.setTargetAtTime(n.freq, now, tc); v.o2.frequency.setTargetAtTime(n.freq, now, tc);
   const b = 1 - y / H;
@@ -99,6 +101,44 @@ cv.addEventListener('pointermove', e => { const v = voices.get(e.pointerId); if 
 document.getElementById('wave').onclick = e => { wi = (wi + 1) % WAVES.length; e.target.textContent = 'Sound: ' + WAVES[wi][0]; };
 document.getElementById('scale').onclick = e => { si = (si + 1) % SCALES.length; e.target.textContent = 'Scale: ' + SCALES[si][0]; };
 document.getElementById('glide').onclick = e => { glide = !glide; e.target.textContent = 'Glide: ' + (glide ? 'On' : 'Off'); e.target.classList.toggle('sel', glide); };
+
+
+// God Rest Ye Merry, Gentlemen (traditional, E minor): [midi, beats]
+const SONG = (() => {
+  const v = [[64,1],[64,1],[71,1],[71,1],[69,1],[67,1],[66,1],[64,1],[62,2],
+             [64,1],[66,1],[67,1],[69,1],[71,1],[64,2]];
+  const c = [[71,1],[72,.5],[74,.5],[76,1],[71,1],[69,1],[67,1],[64,1],[66,2],
+             [67,1],[69,1],[67,1],[69,1],[71,1],[72,2],
+             [71,1],[71,1],[69,1],[67,1],[66,1],[64,1],[67,1],[66,1],[64,4]];
+  return v.concat(c);
+})();
+let songTimers = [], songVoice = null;
+function stopSong() {
+  songTimers.forEach(clearTimeout); songTimers = [];
+  if (songVoice) { stopVoice('song'); songVoice = null; }
+  const b = document.getElementById('song'); b.textContent = 'Play: Tidings'; b.classList.remove('sel');
+}
+function playSong() {
+  initAudio(); document.getElementById('hint').classList.add('hidden');
+  const b = document.getElementById('song'); b.textContent = 'Stop song'; b.classList.add('sel');
+  const beat = 380, fr = m => 440 * Math.pow(2, (m - 69) / 12), xFor = m => (Math.max(0, Math.min(1, (m - 60) / 20)) * 0.9 + 0.05) * W;
+  startVoice('song', xFor(SONG[0][0]), H * .35, fr(SONG[0][0])); songVoice = voices.get('song');
+  let t = 0;
+  SONG.forEach(([m, d], i) => {
+    songTimers.push(setTimeout(() => {
+      const v = voices.get('song'); if (!v) return; const now = ac.currentTime, tc = glide ? 0.05 : 0.004;
+      v.o1.frequency.setTargetAtTime(fr(m), now, tc); v.o2.frequency.setTargetAtTime(fr(m), now, tc);
+      v.g.gain.cancelScheduledValues(now); v.g.gain.setTargetAtTime(0.1, now, 0.01); v.g.gain.setTargetAtTime(0.28, now + 0.05, 0.02);
+      v.f.frequency.setTargetAtTime(2600, now, 0.03);
+      const x = xFor(m), y = H * (.55 - (m - 60) / 60);
+      updateVoice(v, x, y);
+      for (let k = 0; k < 6; k++) sparks.push({ x, y, vx: (Math.random() - .5) * 140, vy: (Math.random() - .5) * 140, life: 1, h: (m % 12) * 20 });
+    }, t));
+    t += d * beat;
+  });
+  songTimers.push(setTimeout(stopSong, t + 200));
+}
+document.getElementById('song').onclick = () => { if (songVoice) stopSong(); else playSong(); };
 
 let last = performance.now(), t = 0;
 function draw(now) {
