@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Fireworks</title>
+<meta name="theme-color" content="#050519">
+<link rel="icon" type="image/svg+xml" href="../../icon.svg">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="stylesheet" href="../glass.css">
+<style> body { background: #050519; } </style>
+</head>
+<body>
+<canvas id="c" class="full"></canvas>
+<a class="back" href="../">Toys</a>
+<div class="title">Fireworks</div>
+<div class="bar glass">
+  <button class="gbtn sel" id="auto">Auto: On</button>
+  <button class="gbtn sel" id="snd">Sound: On</button>
+  <button class="gbtn" id="finale">Finale</button>
+</div>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, DPR, stars = [];
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); stars = Array.from({ length: 90 }, () => ({ x: Math.random() * W, y: Math.random() * H * .7, s: Math.random() * 1.4 + .3, p: Math.random() * 6 })); }
+resize(); addEventListener('resize', resize);
+const R = (a, b) => a + Math.random() * (b - a);
+const rockets = [], sparks = [];
+let ac = null, noiseBuf, sound = true, auto = true, t = 0, last = performance.now(), nextAuto = 1;
+function audio() {
+  if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  if (ac.state === 'suspended') ac.resume();
+}
+function noise(type, f0, f1, dur, vol, delay) {
+  if (!ac || !sound) return;
+  const s = ac.createBufferSource(); s.buffer = noiseBuf; const f = ac.createBiquadFilter(); f.type = type; const g = ac.createGain(), now = ac.currentTime + (delay || 0);
+  f.frequency.setValueAtTime(f0, now); f.frequency.exponentialRampToValueAtTime(f1, now + dur);
+  g.gain.setValueAtTime(vol, now); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+  s.connect(f); f.connect(g); g.connect(ac.destination); s.start(now, Math.random()); s.stop(now + dur + .05);
+}
+function launch(tx, ty) {
+  const sx = R(W * .3, W * .7), sy = H * .92, T = R(.8, 1.2);
+  rockets.push({ x: sx, y: sy, vx: (tx - sx) / T, vy: (ty - sy) / T, ty, hue: R(0, 360), type: Math.floor(R(0, 3)), life: T });
+  noise('highpass', 600, 3000, .5, .08);
+}
+function burst(x, y, hue, type) {
+  const n = type === 2 ? 70 : 80;
+  for (let i = 0; i < n; i++) {
+    const a = type === 1 ? i / n * 6.283 : R(0, 6.283);
+    const sp = type === 1 ? 170 : type === 2 ? R(60, 150) : R(40, 230);
+    sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: type === 2 ? R(2, 3) : R(1.1, 1.9), hue: type === 2 ? 42 : hue + R(-18, 18), g: type === 2 ? 95 : 60, drag: type === 2 ? .8 : 1.1, px: x, py: y });
+  }
+  for (let i = 0; i < 14; i++) sparks.push({ x, y, vx: R(-30, 30), vy: R(-30, 30), life: 0, max: .25, hue: 50, g: 0, drag: 2, px: x, py: y, white: 1 });
+  noise('lowpass', 900, 60, .9, .55);
+  noise('bandpass', 4000, 1500, .4, .15, .25);
+}
+cv.addEventListener('pointerdown', e => { audio(); launch(e.clientX, Math.min(e.clientY, H * .7)); });
+document.getElementById('auto').onclick = e => { auto = !auto; e.target.textContent = 'Auto: ' + (auto ? 'On' : 'Off'); e.target.classList.toggle('sel', auto); };
+document.getElementById('snd').onclick = e => { audio(); sound = !sound; e.target.textContent = 'Sound: ' + (sound ? 'On' : 'Off'); e.target.classList.toggle('sel', sound); };
+document.getElementById('finale').onclick = () => { audio(); for (let i = 0; i < 14; i++) setTimeout(() => launch(R(W * .1, W * .9), R(H * .12, H * .5)), i * 160); };
+
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+  if (auto && (nextAuto -= dt) < 0) { nextAuto = R(1.2, 2.6); launch(R(W * .15, W * .85), R(H * .12, H * .5)); }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = 'rgba(5,5,25,0.22)'; ctx.fillRect(0, 0, W, H);
+  for (const s of stars) { ctx.fillStyle = 'rgba(255,255,255,' + (.35 + .35 * Math.sin(t * 2 + s.p)) + ')'; ctx.fillRect(s.x, s.y, s.s, s.s); }
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = rockets.length - 1; i >= 0; i--) {
+    const r = rockets[i]; r.life -= dt; const px = r.x, py = r.y; r.x += r.vx * dt; r.y += r.vy * dt;
+    ctx.strokeStyle = 'hsla(' + r.hue + ',60%,85%,.9)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(r.x, r.y); ctx.stroke();
+    if (r.life <= 0) { burst(r.x, r.y, r.hue, r.type); rockets.splice(i, 1); }
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i]; s.life += dt; if (s.life > s.max) { sparks.splice(i, 1); continue; }
+    s.px = s.x; s.py = s.y; s.vx *= 1 - s.drag * dt; s.vy = s.vy * (1 - s.drag * dt) + s.g * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+    const k = 1 - s.life / s.max;
+    ctx.strokeStyle = s.white ? 'rgba(255,255,230,' + k + ')' : 'hsla(' + s.hue + ',100%,' + (55 + k * 25) + '%,' + k + ')'; ctx.lineWidth = 2.2 * k + .6; ctx.beginPath(); ctx.moveTo(s.px, s.py); ctx.lineTo(s.x, s.y); ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  // hills
+  ctx.fillStyle = '#04040f'; ctx.beginPath(); ctx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 16) ctx.lineTo(x, H * .93 - Math.sin(x * .012) * 14 - Math.sin(x * .031) * 6);
+  ctx.lineTo(W, H); ctx.fill();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Kaleidoscope Pad</title>
+<meta name="theme-color" content="#0a0626">
+<link rel="icon" type="image/svg+xml" href="../../icon.svg">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="stylesheet" href="../glass.css">
+<style> body { background: #0a0626; } </style>
+</head>
+<body>
+<canvas id="c" class="full"></canvas>
+<a class="back" href="../">Toys</a>
+<div class="title">Kaleidoscope</div>
+<div class="bar glass">
+  <button class="gbtn" id="seg">Mirrors: 8</button>
+  <button class="gbtn sel" id="auto">Auto draw: On</button>
+  <button class="gbtn" id="fade">Fade: On</button>
+  <button class="gbtn" id="clear">Clear</button>
+</div>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, DPR, cx, cy;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); cx = W / 2; cy = H / 2 - 20; ctx.fillStyle = '#0a0626'; ctx.fillRect(0, 0, W, H); }
+resize(); addEventListener('resize', resize);
+const SEGS = [6, 8, 12, 16]; let si = 1, auto = true, fade = true, hue = 0, t = 0, last = performance.now();
+let pen = null, autoPrev = null;
+function seg(a, b, h, w) {
+  const n = SEGS[si];
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let k = 0; k < n; k++) {
+    for (const m of [1, -1]) {
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(k * 6.2832 / n); ctx.scale(1, m);
+      ctx.beginPath(); ctx.moveTo(a.x - cx, a.y - cy); ctx.lineTo(b.x - cx, b.y - cy);
+      ctx.strokeStyle = 'hsla(' + h + ',100%,62%,.9)'; ctx.lineWidth = w; ctx.shadowColor = 'hsl(' + h + ',100%,60%)'; ctx.shadowBlur = 10; ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+cv.addEventListener('pointerdown', e => { pen = { x: e.clientX, y: e.clientY }; });
+cv.addEventListener('pointermove', e => { if (!pen) return; const p = { x: e.clientX, y: e.clientY }; hue = (hue + 3) % 360; ctx.globalCompositeOperation = 'lighter'; seg(pen, p, hue, 5); ctx.globalCompositeOperation = 'source-over'; pen = p; });
+['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => pen = null));
+document.getElementById('seg').onclick = e => { si = (si + 1) % SEGS.length; e.target.textContent = 'Mirrors: ' + SEGS[si]; };
+document.getElementById('auto').onclick = e => { auto = !auto; autoPrev = null; e.target.textContent = 'Auto draw: ' + (auto ? 'On' : 'Off'); e.target.classList.toggle('sel', auto); };
+document.getElementById('fade').onclick = e => { fade = !fade; e.target.textContent = 'Fade: ' + (fade ? 'On' : 'Off'); };
+document.getElementById('clear').onclick = () => { ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#0a0626'; ctx.fillRect(0, 0, W, H); };
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+  if (fade) { ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(10,6,38,0.035)'; ctx.fillRect(0, 0, W, H); }
+  if (auto && !pen) {
+    const r = Math.min(W, H) * .42, p = { x: cx + Math.cos(t * 1.1) * r * .8 * Math.sin(t * .37 + 1) + Math.cos(t * 2.3) * r * .2, y: cy + Math.sin(t * 1.4) * r * .8 * Math.cos(t * .29) + Math.sin(t * 1.9) * r * .2 };
+    if (autoPrev) { hue = (hue + 1.2) % 360; ctx.globalCompositeOperation = 'lighter'; seg(autoPrev, p, hue, 3.5); ctx.globalCompositeOperation = 'source-over'; }
+    autoPrev = p;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

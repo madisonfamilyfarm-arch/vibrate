@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Zen Sand Garden</title>
+<meta name="theme-color" content="#5a4630">
+<link rel="icon" type="image/svg+xml" href="../../icon.svg">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="stylesheet" href="../glass.css">
+<style> body { background: #4a3a28; } </style>
+</head>
+<body>
+<canvas id="c" class="full"></canvas>
+<a class="back" href="../">Toys</a>
+<div class="title">Zen Sand Garden</div>
+<div class="bar glass">
+  <button class="gbtn" id="rake">Rake: 5 tines</button>
+  <button class="gbtn" id="smooth">Smooth sand</button>
+</div>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, DPR, sand, sctx, B;
+const stones = [];
+function makeSand() {
+  sand = document.createElement('canvas'); sand.width = cv.width; sand.height = cv.height; sctx = sand.getContext('2d'); sctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const g = sctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#e8d4a8'); g.addColorStop(1, '#d4b987');
+  sctx.fillStyle = g; sctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < W * H / 5; i++) { sctx.fillStyle = Math.random() < .5 ? 'rgba(255,250,230,.16)' : 'rgba(120,90,50,.13)'; sctx.fillRect(Math.random() * W, Math.random() * H, 1.4, 1.4); }
+}
+function resize() {
+  DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  B = { x: 12, y: 64, w: W - 24, h: H - 64 - 88 };
+  makeSand();
+  stones.length = 0;
+  stones.push({ x: W * .3, y: H * .35, rx: 38, ry: 30 }, { x: W * .66, y: H * .5, rx: 26, ry: 21 }, { x: W * .42, y: H * .62, rx: 18, ry: 15 });
+}
+resize(); addEventListener('resize', resize);
+const TINES = [3, 5, 8]; let ti = 1;
+let drag = null, last = null, dir = { x: 1, y: 0 };
+function inB(x, y) { return x > B.x + 6 && x < B.x + B.w - 6 && y > B.y + 6 && y < B.y + B.h - 6; }
+cv.addEventListener('pointerdown', e => {
+  const x = e.clientX, y = e.clientY;
+  for (const s of stones) if (((x - s.x) / s.rx) ** 2 + ((y - s.y) / s.ry) ** 2 < 1.3) { drag = { s, dx: s.x - x, dy: s.y - y }; return; }
+  last = { x, y };
+});
+cv.addEventListener('pointermove', e => {
+  const x = e.clientX, y = e.clientY;
+  if (drag) { drag.s.x = x + drag.dx; drag.s.y = y + drag.dy; return; }
+  if (!last) return;
+  const dx = x - last.x, dy = y - last.y, d = Math.hypot(dx, dy);
+  if (d < 3) return;
+  dir.x += (dx / d - dir.x) * .35; dir.y += (dy / d - dir.y) * .35; const dl = Math.hypot(dir.x, dir.y) || 1; dir.x /= dl; dir.y /= dl;
+  const nx = -dir.y, ny = dir.x, n = TINES[ti], sp = 10;
+  if (inB(x, y)) for (let k = 0; k < n; k++) {
+    const o = (k - (n - 1) / 2) * sp, ax = last.x + nx * o, ay = last.y + ny * o, bx = x + nx * o, by = y + ny * o;
+    sctx.lineCap = 'round';
+    sctx.strokeStyle = 'rgba(110,80,40,.6)'; sctx.lineWidth = 3.4; sctx.beginPath(); sctx.moveTo(ax, ay); sctx.lineTo(bx, by); sctx.stroke();
+    sctx.strokeStyle = 'rgba(255,248,225,.55)'; sctx.lineWidth = 1.6; sctx.beginPath(); sctx.moveTo(ax - nx * 2, ay - ny * 2); sctx.lineTo(bx - nx * 2, by - ny * 2); sctx.stroke();
+  }
+  last = { x, y };
+});
+['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => { drag = null; last = null; }));
+document.getElementById('rake').onclick = e => { ti = (ti + 1) % TINES.length; e.target.textContent = 'Rake: ' + TINES[ti] + ' tines'; };
+document.getElementById('smooth').onclick = makeSand;
+
+function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function frame() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const bg = ctx.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#5a4630'); bg.addColorStop(1, '#3a2c1c'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  ctx.save(); rrect(B.x, B.y, B.w, B.h, 22); ctx.clip();
+  ctx.drawImage(sand, 0, 0, cv.width, cv.height, 0, 0, W, H);
+  const vg = ctx.createRadialGradient(W / 2, B.y + B.h / 2, B.h * .3, W / 2, B.y + B.h / 2, B.h * .8); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(60,40,10,.35)'); ctx.fillStyle = vg; ctx.fillRect(B.x, B.y, B.w, B.h);
+  for (const s of stones) {
+    ctx.fillStyle = 'rgba(60,40,10,.35)'; ctx.beginPath(); ctx.ellipse(s.x + 8, s.y + s.ry * .7, s.rx * 1.05, s.ry * .5, 0, 0, 6.283); ctx.fill();
+    const g = ctx.createRadialGradient(s.x - s.rx * .35, s.y - s.ry * .45, 2, s.x, s.y, s.rx * 1.2); g.addColorStop(0, '#b8b8c4'); g.addColorStop(.5, '#6c6c7c'); g.addColorStop(1, '#2e2e3a');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(s.x, s.y, s.rx, s.ry, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.ellipse(s.x - s.rx * .3, s.y - s.ry * .45, s.rx * .35, s.ry * .15, -.3, 0, 6.283); ctx.fill();
+  }
+  ctx.restore();
+  rrect(B.x, B.y, B.w, B.h, 22); ctx.strokeStyle = '#8a6a44'; ctx.lineWidth = 8; ctx.stroke(); ctx.strokeStyle = 'rgba(255,225,170,.35)'; ctx.lineWidth = 2; ctx.stroke();
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body>
+</html>

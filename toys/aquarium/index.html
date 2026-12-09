@@ -36,7 +36,7 @@ const SPECIES = [
 const fish = [], food = [], bubbles = [], plants = [], pebbles = [];
 function addFish() {
   const s = SPECIES[fish.length % SPECIES.length];
-  fish.push({ s, x: R(60, W - 60), y: R(H * .2, H * .65), vx: R(-30, 30), vy: 0, tx: R(40, W - 40), ty: R(H * .15, H * .7), wt: R(1, 4), ph: R(0, 6), sz: R(.85, 1.2) });
+  fish.push({ s, x: R(60, W - 60), y: R(H * .2, H * .65), vx: R(-30, 30), vy: 0, tx: R(40, W - 40), ty: R(H * .15, H * .7), wt: R(1, 4), ph: R(0, 6), sz: R(.85, 1.2), face: 1, fw: 1 });
 }
 function makePlants() {
   plants.length = 0; pebbles.length = 0;
@@ -65,13 +65,17 @@ function step(dt) {
     if (best && bd < 420) { f.tx = best.x; f.ty = best.y; speed = 95; }
     else if (f.wt <= 0) { f.wt = R(2, 6); f.tx = R(40, W - 40); f.ty = R(H * .12, H * .72); }
     const dx = f.tx - f.x, dy = f.ty - f.y, d = Math.hypot(dx, dy) || 1;
-    const dvx = dx / d * speed, dvy = dy / d * speed * .6;
+    if (!best && d < 35) f.wt = 0;
+    const arr = best ? 1 : Math.max(.25, Math.min(1, d / 100));
+    const dvx = dx / d * speed * arr, dvy = dy / d * speed * .6 * arr;
     f.vx += (dvx - f.vx) * Math.min(1, dt * 1.6); f.vy += (dvy - f.vy) * Math.min(1, dt * 1.6);
+    if (Math.abs(f.vx) > 14) f.fw = Math.sign(f.vx);
+    f.face += (f.fw - f.face) * Math.min(1, dt * 7);
     f.x += f.vx * dt; f.y += f.vy * dt; f.ph += dt * (4 + Math.hypot(f.vx, f.vy) * .06);
     f.x = clamp(f.x, 20, W - 20); f.y = clamp(f.y, 60, sandTop() - 30);
     for (let i = food.length - 1; i >= 0; i--) {
       const p = food[i];
-      if (Math.hypot(p.x - (f.x + Math.sign(f.vx || 1) * f.s.L * .5 * f.sz), p.y - f.y) < 14) { food.splice(i, 1); bubbles.push({ x: f.x, y: f.y - 6, r: R(2, 3.5), v: R(30, 50) }); }
+      if (Math.hypot(p.x - (f.x + f.fw * f.s.L * .5 * f.sz), p.y - f.y) < 16) { food.splice(i, 1); bubbles.push({ x: f.x, y: f.y - 6, r: R(2, 3.5), v: R(30, 50) }); }
     }
   }
   if (Math.random() < dt * 2.2) bubbles.push({ x: R(0, W), y: sandTop(), r: R(1.5, 5), v: R(25, 60) });
@@ -79,9 +83,9 @@ function step(dt) {
 }
 
 function drawFish(f) {
-  const s = f.s, L = s.L * f.sz, dir = f.vx >= 0 ? 1 : -1;
-  const tilt = Math.atan2(f.vy, Math.abs(f.vx) + 20) * .6;
-  ctx.save(); ctx.translate(f.x, f.y); ctx.scale(dir, 1); ctx.rotate(tilt * dir * 1);
+  const s = f.s, L = s.L * f.sz, dir = f.face;
+  const tilt = Math.max(-.6, Math.min(.6, Math.atan2(f.vy, Math.abs(f.vx) + 25) * .8));
+  ctx.save(); ctx.translate(f.x, f.y); ctx.scale(dir, 1); ctx.rotate(tilt);
   const wag = Math.sin(f.ph) * 0.28;
   if (night) { ctx.shadowColor = s.a; ctx.shadowBlur = 18; }
   // tail
