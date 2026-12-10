@@ -5,9 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Toys</title>
 <meta name="theme-color" content="#1a1f5e">
-<link rel="icon" type="image/svg+xml" href="icon.svg">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Toys">
+<link rel="icon" type="image/svg+xml" href="app-icon.svg?v=2">
+<link rel="apple-touch-icon" href="app-icon-180.png?v=2">
+<link rel="manifest" href="app.webmanifest?v=2">
 <link rel="stylesheet" href="glass.css">
 <style>
   html, body { overflow-y: auto; touch-action: pan-y; }
@@ -58,6 +62,12 @@
   .a-rain::after { content: ""; position: absolute; left: 25%; top: 18%; width: 10px; height: 14px; border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 40px 24px 0 0 rgba(255,255,255,.7), 78px 8px 0 -2px rgba(255,255,255,.7), 14px 52px 0 -2px rgba(255,255,255,.6); }
   .a-bass { background: #0b0f3a; }
   .a-bass::after { content: ""; position: absolute; left: -5%; right: -5%; top: 50%; height: 60px; margin-top: -30px; background: radial-gradient(ellipse 30px 28px at 25% 50%, transparent 60%, #7af3ff 62% 70%, transparent 72%), radial-gradient(ellipse 30px 28px at 75% 50%, transparent 60%, #ff7ad9 62% 70%, transparent 72%); filter: drop-shadow(0 0 6px #8ab4ff); }
+
+  #stage { position: fixed; inset: 0; z-index: 100; background: #000; transform: translateY(100%); transition: transform .32s cubic-bezier(.2,.8,.2,1); visibility: hidden; }
+  #stage.open { transform: none; visibility: visible; }
+  #stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+  #xbtn { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 14px; z-index: 101; display: none; }
+  #stage.nobtn #xbtn { display: block; }
 </style>
 </head>
 <body>
@@ -135,5 +145,23 @@
   <a class="card glass" href="level/"><div class="art" style="background:url(thumbs/level.jpg) center/cover"></div><b>Spirit Level</b><span>Tilt to level</span></a>
 <!--/MORE-->
 </div>
+<div id="stage"><iframe id="frame" title="Toy" allow="camera; microphone; accelerometer; gyroscope; magnetometer; autoplay; fullscreen; vibrate"></iframe><button id="xbtn" class="gbtn">Toys</button></div>
+<script>
+(function(){
+  var stage=document.getElementById('stage'),frame=document.getElementById('frame'),xbtn=document.getElementById('xbtn'),openNow=false;
+  function open(url){openNow=true;stage.classList.remove('nobtn');frame.src=url;stage.classList.add('open');history.pushState({toy:url},'');}
+  function close(fromPop){if(!openNow)return;openNow=false;stage.classList.remove('open');setTimeout(function(){if(!openNow)frame.src='about:blank';},340);if(!fromPop&&history.state&&history.state.toy)history.back();}
+  document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a.card');if(!a)return;e.preventDefault();var h=a.getAttribute('href');open(h.slice(-1)==='/'?h+'index.html':h);});
+  window.addEventListener('popstate',function(){if(openNow)close(true);});
+  xbtn.onclick=function(){close(false);};
+  frame.addEventListener('load',function(){
+    if(!openNow)return;
+    try{var d=frame.contentDocument,links=d.querySelectorAll('a.back');
+      if(!links.length){stage.classList.add('nobtn');}
+      links.forEach(function(a){a.addEventListener('click',function(ev){ev.preventDefault();close(false);});});
+    }catch(err){stage.classList.add('nobtn');}
+  });
+})();
+</script>
 </body>
 </html>
