@@ -14,7 +14,7 @@
 <canvas id="c" class="full"></canvas>
 <a class="back" href="../">Toys</a>
 <div class="title">Draw and Drop</div>
-<div id="hint" class="msg glass">Draw anywhere. Press Go to drop the ball. Weighted lines fall; Pin adds a hinge.</div>
+<div id="hint" class="msg glass">Draw anywhere, then press Go. Change tools with the second button.</div>
 <div class="bar glass" id="bar"></div>
 <script src="matter.min.js"></script>
 <script>
@@ -89,13 +89,26 @@ const LV=[
  {n:'Catapult',tip:'The weight will drop on the seesaw. Help the ball reach the high cup.',ink:900,ball:{x:62,y:500},st:[[340,360,130,14,0]],dyn:[{t:'box',x:238,y:250,w:60,h:60,d:.05},{t:'plank',x:150,y:530,w:230,h:12,pin:[150,530]}],goal:{t:'cup',x:340,y:315}}
 ];
 // ---------- state ----------
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const GEN={};
+function getLevel(i){if(i<LV.length)return LV[i];if(!GEN[i])GEN[i]=genLevel(i);return GEN[i];}
+function genLevel(n){const r=rng(n*7919+13),ri=(a,b)=>a+r()*(b-a),k=Math.min(1,(n-6)/30);const type=['drop','drop','pegs','gap','drop','pegs','cat'][Math.floor(r()*7)];
+  const lv={n:'Level '+(n+1),ink:1e9,st:[],pegs:[],dyn:[]};const gw=Math.max(66,Math.round(100-k*30));
+  if(type=='gap'){const y=ri(420,520),g=ri(110,170),lw=ri(120,160);lv.tip='Bridge the gap. The ball rolls by itself.';const lx=lw/2,rx=400-(400-lw-g)/2;lv.st.push([lx,y+150,lw,300,0],[400-(400-lw-g)/2,y+150,400-lw-g,300,0],[396,y-40,8,80,0]);lv.ball={x:lw-70,y:y-48,vx:5};lv.goal={t:'pad',x:lw+g+(400-lw-g)/2,y:y-20,w:Math.min(100,400-lw-g-30),h:40};return lv;}
+  if(type=='cat'){const f=r()<.5?1:-1,X=x=>f>0?x:400-x;lv.tip='Build a catapult: a Seesaw line, a Weight, and the ball.';lv.ball={x:X(62),y:500};lv.st=[[X(340),ri(330,400),130,14,0]];lv.dyn=[{t:'box',x:X(238),y:250,w:60,h:60,d:.05},{t:'plank',x:X(150),y:530,w:230,h:12,pin:[X(150),530]}];lv.goal={t:'cup',x:X(340),y:lv.st[0][1]-45,w:Math.max(80,gw)};return lv;}
+  const bx=ri(50,350);lv.ball={x:bx,y:ri(60,110)};const dir=r()<.5?1:-1;lv.st.push([bx+dir*30,lv.ball.y+85,ri(110,170),14,dir*ri(.15,.35)]);
+  const gx=ri(70,330);lv.goal={t:'cup',x:gx,y:ri(600,650),w:gw};lv.tip='Guide the ball into the cup.';
+  if(type=='pegs'){const rows=Math.floor(ri(3,6));for(let j=0;j<rows;j++)for(let i=0;i<4+(j%2);i++){const x=(j%2?55:15)+i*85+ri(-12,12),y=230+j*70;if(Math.hypot(x-gx,y-lv.goal.y)>110&&r()<.8)lv.pegs.push([x,y]);}lv.tip='Steer the falling ball into the cup.';}
+  else{const nb=2+Math.floor(k*3+r()*2);for(let j=0;j<nb;j++){const x=ri(40,360),y=ri(240,540),w=ri(80,160);if(Math.hypot(x-gx,y-lv.goal.y)<130)continue;lv.st.push([x,y,w,14,ri(-.6,.6)]);}if(r()<.6){const wx=ri(60,340);if(Math.abs(wx-gx)>70)lv.st.push([wx,ri(520,580),16,ri(160,260),0]);}}
+  return lv;}
+let tipT=0,tipTxt='';function showTip(i){tipTxt=['Line: a solid fixed ramp or wall.','Loose line: a line that falls and swings.','Seesaw: draw a plank, it gets a hinge in the middle.','Weight: tap to drop a heavy block.','Pin: tap a loose line to hinge it there.','Erase: tap a line or weight to remove it.'][i];tipT=3;}
 let li=0,eng,ball,strokes=[],pins=[],tmp=[],running=false,solved=false,failed=false,inGoal=0,simT=0,tool=0,drawing=null,acc=0;
 let ballTrail=[];
 let done={};try{done=JSON.parse(localStorage.getItem('drawdone')||'{}')}catch(e){}
 function save(){try{localStorage.setItem('drawdone',JSON.stringify(done))}catch(e){}}
-const L=()=>LV[li];
+const L=()=>getLevel(li);
 function inkUsed(){let t=0;for(const st of strokes)t+=st.len;return t;}
-function strokeBody(st){const p=st.pts,parts=[];for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1],dx=b.x-a.x,dy=b.y-a.y;parts.push(Bodies.rectangle((a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(dx,dy)+1,TH,{angle:Math.atan2(dy,dx)}));}
+function strokeBody(st){if(st.type=='weight')return Bodies.rectangle(st.pts[0].x,st.pts[0].y,44,44,{density:.012,friction:.6,restitution:.1});const p=st.pts,parts=[];for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1],dx=b.x-a.x,dy=b.y-a.y;parts.push(Bodies.rectangle((a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(dx,dy)+1,TH,{angle:Math.atan2(dy,dx)}));}
   for(const q of p)parts.push(Bodies.circle(q.x,q.y,TH/2));return Body.create({parts,friction:.6,restitution:.05,density:.0025,isStatic:!st.dyn});}
 function build(keepTmp){
   eng=Engine.create({gravity:{x:0,y:1}});eng.positionIterations=10;eng.velocityIterations=8;const w=eng.world;const lv=L();const add=b=>Composite.add(w,b);
@@ -117,7 +130,7 @@ function step(){Engine.update(eng,1000/60);simT+=1/60;const g=L().goal,b=ball.po
     else if(b.y>(H-oy)/s+80||b.x<-ox/s-80||b.x>(W-ox)/s+80||(simT>25)){failed=true;showRes(false);}}}
 // ---------- UI ----------
 const goBtn=button('Go',()=>{if(running)build(false);else go();});
-cycle('',['Draw','Pin','Erase'],i=>tool=i);let inkDyn=false;cycle('',['Fixed','Weighted'],i=>inkDyn=i==1);
+const TOOLS=['Line','Loose line','Seesaw','Weight','Pin','Erase'];cycle('',TOOLS,i=>{tool=i;showTip(i);});
 button('Undo',()=>{if(running)return;const i=strokes.length-1;if(i<0)return;strokes.pop();pins=pins.filter(p=>p.si!=i);build();});
 button('Clear',()=>{strokes=[];pins=[];build();});
 button('Levels',()=>showMenu());
@@ -125,26 +138,29 @@ const res=document.createElement('div');res.className='glass';res.style.cssText=
 function hideRes(){res.style.display='none';}
 function showRes(win){res.innerHTML='<div style="font-size:1.4rem;font-weight:800;margin-bottom:6px">'+(win?'Solved!':'Missed')+'</div><div style="opacity:.85;margin-bottom:12px;font-size:.95rem">'+(win?'Nice one.':'The ball did not stay in the goal.')+'</div><div id="rb" style="display:flex;gap:8px;justify-content:center"></div>';
   const rb=res.querySelector('#rb');const mk=(t,f)=>{const b=document.createElement('button');b.className='gbtn';b.textContent=t;b.onclick=f;rb.appendChild(b);};
-  mk('Retry',()=>build(false));if(win&&li<LV.length-1)mk('Next level',()=>loadLevel(li+1));if(win&&li==LV.length-1)mk('Levels',showMenu);res.style.display='block';}
+  mk('Retry',()=>build(false));mk('Next level',()=>loadLevel(li+1));res.style.display='block';}
 const L_ink=()=>L().ink;
 const menu=document.createElement('div');menu.className='glass';menu.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);padding:18px;z-index:30;display:none;width:min(340px,88vw)';document.body.appendChild(menu);
-function showMenu(){menu.innerHTML='<div style="font-weight:800;font-size:1.2rem;margin-bottom:10px;text-align:center">Levels</div><div id="mg" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px"></div><div style="text-align:center;margin-top:10px"><button class="gbtn" id="mc">Close</button></div>';
-  const mg=menu.querySelector('#mg');LV.forEach((l,i)=>{const b=document.createElement('button');b.className='gbtn'+(i==li?' sel':'');b.style.textAlign='left';b.textContent=(i+1)+'. '+l.n+(done[i]?'  (done)':'');b.onclick=()=>{menu.style.display='none';loadLevel(i);};mg.appendChild(b);});
-  menu.querySelector('#mc').onclick=()=>menu.style.display='none';menu.style.display='block';}
+let mp=0;function showMenu(){mp=Math.floor(li/8);drawMenu();}
+function drawMenu(){menu.innerHTML='<div style="font-weight:800;font-size:1.2rem;margin-bottom:10px;text-align:center">Levels</div><div id="mg" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px"></div><div style="display:flex;gap:8px;justify-content:center;margin-top:10px"><button class="gbtn" id="mpv">Prev page</button><button class="gbtn" id="mnx">Next page</button><button class="gbtn" id="mc">Close</button></div>';
+  const mg=menu.querySelector('#mg');for(let i=mp*8;i<mp*8+8;i++){const b=document.createElement('button');b.className='gbtn'+(i==li?' sel':'');b.style.textAlign='left';b.textContent=(i+1)+'. '+getLevel(i).n.replace(/^Level \d+/,'Level')+(done[i]?'  (done)':'');b.onclick=()=>{menu.style.display='none';loadLevel(i);};mg.appendChild(b);}
+  menu.querySelector('#mpv').onclick=()=>{mp=Math.max(0,mp-1);drawMenu();};menu.querySelector('#mnx').onclick=()=>{mp++;drawMenu();};menu.querySelector('#mc').onclick=()=>menu.style.display='none';menu.style.display='block';}
+const nav=document.createElement('div');nav.style.cssText='position:fixed;top:max(14px,env(safe-area-inset-top));right:14px;z-index:15;display:flex;gap:6px';nav.innerHTML='<button class="gbtn" id="pv">Prev</button><button class="gbtn" id="nx">Next</button>';document.body.appendChild(nav);nav.querySelector('#pv').onclick=()=>{if(li>0)loadLevel(li-1);};nav.querySelector('#nx').onclick=()=>loadLevel(li+1);
 function loadLevel(i){li=i;strokes=[];pins=[];tmp=[];build();}
 // ---------- input ----------
 function distPoly(pts,q){let m=1e9;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy||1;let t=clamp(((q.x-a.x)*dx+(q.y-a.y)*dy)/l2,0,1);m=Math.min(m,Math.hypot(q.x-(a.x+dx*t),q.y-(a.y+dy*t)));}return m;}
-function nearest(q){let bi=-1,bd=26;strokes.forEach((st,i)=>{const d=distPoly(st.pts,q);if(d<bd){bd=d;bi=i;}});return bi;}
+function nearest(q){let bi=-1,bd=26;strokes.forEach((st,i)=>{const d=st.type=='weight'?Math.hypot(q.x-st.pts[0].x,q.y-st.pts[0].y)-12:distPoly(st.pts,q);if(d<bd){bd=d;bi=i;}});return bi;}
 const spark=[];function burst(){const g=L().goal;for(let i=0;i<40;i++)spark.push({x:g.x,y:g.y,vx:R(-160,160),vy:R(-260,-40),l:1,h:R(0,360)});}
 on('down',p=>{if(menu.style.display=='block'||res.style.display=='block')return;const q=toW(p.x,p.y);
-  if(tool==0){drawing={pts:[q],len:0,id:p.id};}
+  if(tool<=2){drawing={pts:[q],len:0,id:p.id,tool};}
+  else if(tool==3){const st={type:'weight',pts:[q],len:0,dyn:true,h:30};if(running){st.body=strokeBody(st);Composite.add(eng.world,st.body);tmp.push(st);}else{strokes.push(st);build();}}
   else if(running){return;}
-  else if(tool==1){const i=nearest(q);if(i>=0){pins.push({si:i,x:q.x,y:q.y});build();}}
-  else if(tool==2){const i=nearest(q);if(i>=0){strokes.splice(i,1);pins=pins.filter(x=>x.si!=i).map(x=>({...x,si:x.si>i?x.si-1:x.si}));build();}}});
+  else if(tool==4){const i=nearest(q);if(i>=0&&strokes[i].type!='weight'){strokes[i].dyn=true;pins.push({si:i,x:q.x,y:q.y});build();}}
+  else if(tool==5){const i=nearest(q);if(i>=0){strokes.splice(i,1);pins=pins.filter(x=>x.si!=i).map(x=>({...x,si:x.si>i?x.si-1:x.si}));build();}}});
 on('move',p=>{if(!drawing||drawing.id!==p.id)return;const q=toW(p.x,p.y),l=drawing.pts[drawing.pts.length-1],d=Math.hypot(q.x-l.x,q.y-l.y);if(d<12)return;drawing.pts.push(q);drawing.len+=d;});
-on('up',p=>{if(!drawing||drawing.id!==p.id)return;const d=drawing;drawing=null;if(d.pts.length<2)return;
-  const st={pts:d.pts,len:d.len,h:(strokes.length*57+190)%360,dyn:inkDyn};
-  if(running){st.body=strokeBody(st);Composite.add(eng.world,st.body);tmp.push(st);}else{strokes.push(st);build();}});
+on('up',p=>{if(!drawing||drawing.id!==p.id)return;const d=drawing;drawing=null;if(d.pts.length<2)return;let pts=d.pts;if(d.tool==2)pts=[pts[0],pts[pts.length-1]];
+  const st={pts,len:d.len,h:(strokes.length*57+190)%360,dyn:d.tool!=0};
+  if(running){st.body=strokeBody(st);Composite.add(eng.world,st.body);tmp.push(st);}else{strokes.push(st);if(d.tool==2)pins.push({si:strokes.length-1,x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2});build();}});
 // ---------- render ----------
 function poly(b){ctx.beginPath();b.vertices.forEach((v,i)=>i?ctx.lineTo(v.x,v.y):ctx.moveTo(v.x,v.y));ctx.closePath();}
 function drawBody(b,fill,stroke){const ps=b.parts.length>1?b.parts.slice(1):[b];for(const p of ps){if(p.circleRadius){ctx.beginPath();ctx.arc(p.position.x,p.position.y,p.circleRadius,0,TAU);}else poly(p);ctx.fill();}}
@@ -165,10 +181,10 @@ run((dt,t)=>{if(running){acc+=dt;let n=0;while(acc>=1/60&&n<4){step();acc-=1/60;
   const bp=ball.position;const bgr=ctx.createRadialGradient(bp.x-4,bp.y-5,2,bp.x,bp.y,13);bgr.addColorStop(0,'#fff');bgr.addColorStop(.5,'#ffd86a');bgr.addColorStop(1,'#ff7a2c');ctx.fillStyle=bgr;ctx.shadowColor='#ffb04a';ctx.shadowBlur=14;ctx.beginPath();ctx.arc(bp.x,bp.y,12,0,TAU);ctx.fill();ctx.shadowBlur=0;
   for(const p of spark){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=400*dt;p.l-=dt*.8;ctx.fillStyle='hsla('+p.h+',100%,65%,'+clamp(p.l,0,1)+')';ctx.fillRect(p.x,p.y,4,4);}while(spark.length&&spark[0].l<=0)spark.shift();
   ctx.restore();
-  ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='700 17px system-ui,sans-serif';ctx.fillText((li+1)+'. '+L().n,W/2,40);ctx.font='12px system-ui';ctx.fillStyle='rgba(255,255,255,.75)';ctx.fillText(L().tip,W/2,58);
+  ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='700 17px system-ui,sans-serif';ctx.fillText((li+1)+'. '+L().n,W/2,40);ctx.font='12px system-ui';ctx.fillStyle='rgba(255,255,255,.75)';ctx.fillText(tipT>0?tipTxt:L().tip,W/2,58);tipT=Math.max(0,tipT-dt);
   
 });
-window.G={build,loadLevel,go,step,addStroke(pts,dyn){const st={pts,len:0,h:200,dyn:!!dyn};for(let i=1;i<pts.length;i++)st.len+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);strokes.push(st);build();},status(){return{solved,failed,inGoal,ball:{x:ball.position.x,y:ball.position.y},t:simT,running};},clear(){strokes=[];pins=[];build();}};
+window.G={tools(){return TOOLS},setTool(i){tool=i;},build,loadLevel,go,step,addStroke(pts,dyn,hinge,weight){const st={pts,len:0,h:200,dyn:!!dyn};if(weight)st.type='weight';strokes.push(st);if(hinge)pins.push({si:strokes.length-1,x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2});build();},level(){return L()},status(){return{solved,failed,inGoal,ball:{x:ball.position.x,y:ball.position.y},t:simT,running};},clear(){strokes=[];pins=[];build();}};
 
 </script>
 <script>setTimeout(function(){var b=document.getElementById('bar');if(b&&!b.children.length)b.remove();},0);</script>
