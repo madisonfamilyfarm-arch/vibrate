@@ -92,9 +92,12 @@ const LV=[
 function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 const GEN={};
 function getLevel(i){if(i<LV.length)return LV[i];if(!GEN[i])GEN[i]=genLevel(i);return GEN[i];}
-function genLevel(n){const r=rng(n*7919+13),ri=(a,b)=>a+r()*(b-a),k=Math.min(1,(n-6)/30);const type=['drop','drop','pegs','gap','drop','pegs','cat'][Math.floor(r()*7)];
+function genLevel(n){const r=rng(n*7919+13),ri=(a,b)=>a+r()*(b-a),k=Math.min(1,(n-6)/30);const type=['drop','pegs','gap','cat','wall','funnel','shelf','pegs','drop','wall'][Math.floor(r()*10)];
   const lv={n:'Level '+(n+1),ink:1e9,st:[],pegs:[],dyn:[]};const gw=Math.max(66,Math.round(100-k*30));
   if(type=='gap'){const y=ri(420,520),g=ri(110,170),lw=ri(120,160);lv.tip='Bridge the gap. The ball rolls by itself.';const lx=lw/2,rx=400-(400-lw-g)/2;lv.st.push([lx,y+150,lw,300,0],[400-(400-lw-g)/2,y+150,400-lw-g,300,0],[396,y-40,8,80,0]);lv.ball={x:lw-70,y:y-48,vx:5};lv.goal={t:'pad',x:lw+g+(400-lw-g)/2,y:y-20,w:Math.min(100,400-lw-g-30),h:40};return lv;}
+  if(type=='wall'){const f=r()<.5?1:-1,X=x=>f>0?x:400-x;lv.tip='Get the ball over the wall and into the cup.';lv.ball={x:X(ri(50,120)),y:ri(80,140)};lv.st.push([X(200),ri(400,470),14,ri(260,330),0]);lv.goal={t:'cup',x:X(ri(280,340)),y:ri(600,650),w:gw};return lv;}
+  if(type=='funnel'){lv.tip='Catch the ball and funnel it into the cup.';const bx=ri(80,320);lv.ball={x:bx,y:ri(60,100)};const gx=ri(80,320);lv.goal={t:'cup',x:gx,y:ri(610,655),w:gw};lv.st.push([gx-gw/2-60,ri(520,560),16,150,0],[gx+gw/2+60,ri(520,560),16,150,0]);for(let j=0;j<2;j++)lv.pegs.push([ri(40,360),ri(220,420)]);return lv;}
+  if(type=='shelf'){const f=r()<.5?1:-1,X=x=>f>0?x:400-x;lv.tip='The cup is on a high shelf. Launch the ball up to it.';const sy=ri(300,380);lv.st.push([X(330),sy,140,14,0],[X(30),640,60,14,0]);lv.ball={x:X(60),y:600,vx:f*4};lv.st.push([X(200),668,400,14,0]);lv.goal={t:'cup',x:X(330),y:sy-45,w:Math.max(80,gw)};return lv;}
   if(type=='cat'){const f=r()<.5?1:-1,X=x=>f>0?x:400-x;lv.tip='Build a catapult: a Seesaw line, a Weight, and the ball.';lv.ball={x:X(62),y:500};lv.st=[[X(340),ri(330,400),130,14,0]];lv.dyn=[{t:'box',x:X(238),y:250,w:60,h:60,d:.05},{t:'plank',x:X(150),y:530,w:230,h:12,pin:[X(150),530]}];lv.goal={t:'cup',x:X(340),y:lv.st[0][1]-45,w:Math.max(80,gw)};return lv;}
   const bx=ri(50,350);lv.ball={x:bx,y:ri(60,110)};const dir=r()<.5?1:-1;lv.st.push([bx+dir*30,lv.ball.y+85,ri(110,170),14,dir*ri(.15,.35)]);
   const gx=ri(70,330);lv.goal={t:'cup',x:gx,y:ri(600,650),w:gw};lv.tip='Guide the ball into the cup.';
